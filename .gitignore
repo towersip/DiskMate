@@ -3,6 +3,7 @@ DiskMate/
 electron-*.zip
 *.zip
 stage/
+.electron-builder-cache/
 
 # 安装包（通过 GitHub Releases 分发，不纳入 git 历史）
 releases/

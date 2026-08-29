@@ -73,18 +73,24 @@ cd DiskMate
 build.bat
 ```
 
-`build.bat` 会自动下载 Electron 运行时并组装出 `DiskMate\DiskMate.exe`。
+`build.bat` 会安装锁定的构建依赖，并在 `releases\` 生成带应用图标、桌面快捷方式和 UAC 清单的 NSIS 安装包。
 
 ### 方式三：开发调试
 
-`app\` 目录即 Electron 的 `resources\app`，修改其中任意文件后重启程序（或按 **Ctrl+R** 刷新）即可生效，无需编译。按 **F12** 打开开发者工具实时调试界面。
+```bat
+cd app
+npm install
+npm start
+```
+
+开发模式直接加载 `app\` 源码；修改文件后重启程序（或按 **Ctrl+R** 刷新）即可生效。按 **F12** 打开开发者工具实时调试界面。
 
 ## 🏗️ 项目结构
 
 ```
 DiskMate/
 ├── app/                 # 应用源码（= Electron resources/app）
-│   ├── main.js          # 主进程：窗口 / UAC 提权 / IPC / 自动更新
+│   ├── main.js          # 主进程：窗口 / 单实例 / IPC / 自动更新
 │   ├── renderer.js      # 全部 21 个功能模块逻辑
 │   ├── index.html       # 界面结构
 │   ├── style.css        # 设计系统（CSS 变量双主题）
@@ -107,6 +113,7 @@ DiskMate/
 - **矩形树图**：Canvas 实现 squarified treemap
 - **玻璃拟态**：`backdrop-filter` 磨砂 + 自定义背景层
 - **自动更新**：读取 GitHub Releases API，应用内 `fetch` 下载安装包并运行
+- **启动与权限**：安装包把 `requireAdministrator` 写入应用 EXE 清单，双击快捷方式由 Windows 正常显示 UAC，不再依赖易失败的 PowerShell 自启动
 
 ## ⚠️ 免责声明
 
