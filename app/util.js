@@ -11,7 +11,10 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 
 const PROGRAM_DATA = process.env.ProgramData || 'C:\\ProgramData';
-const DM_DIR = path.join(PROGRAM_DATA, 'DiskMate');
+// 调试/便携模式可以隔离配置，正式安装仍使用 %ProgramData%\DiskMate。
+const DM_DIR = process.env.DISKMATE_DATA_DIR
+  ? path.resolve(process.env.DISKMATE_DATA_DIR)
+  : path.join(PROGRAM_DATA, 'DiskMate');
 const MOVES_FILE = path.join(DM_DIR, 'moves.json');
 const CONFIG_FILE = path.join(DM_DIR, 'config.json');
 const WIN_DIR = process.env.SystemRoot || 'C:\\Windows';

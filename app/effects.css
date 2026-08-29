@@ -30,6 +30,7 @@
 .page.active > .toolbar { animation: rise .42s .1s both; }
 .page.active > .panel,
 .page.active > #home-grid,
+.page.active > #network-grid,
 .page.active > #sp-treemap-wrap { animation: rise .46s .14s both; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
@@ -37,7 +38,7 @@
 .card, .hw-card, .tool-card {
   transition: transform .18s, box-shadow .22s, border-color .18s;
 }
-.stagger-in { animation: popCard .5s both; animation-delay: calc(var(--i,0) * 60ms); }
+.stagger-in { animation: popCard .36s both; animation-delay: calc(var(--i,0) * 35ms); }
 @keyframes popCard {
   from { opacity: 0; transform: translateY(16px) scale(.97); }
   to   { opacity: 1; transform: none; }
@@ -476,7 +477,7 @@ html.has-bg[data-theme="dark"] #sidebar { background: rgba(15,21,36,.72) !import
 
 /* 响应式：窄窗口自动改单列，避免挤压变形 */
 @media (max-width: 1120px) {
-  #home-grid { grid-template-columns: 1fr !important; }
+  #home-grid, #network-grid { grid-template-columns: 1fr !important; }
   #score-card { min-height: 360px; }
 }
 @media (max-width: 860px) {

@@ -2,6 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob: https:; media-src 'self' file: data: blob: https:; connect-src https:; object-src 'none'; frame-src 'none'; base-uri 'none'">
 <title>DiskMate 磁盘管家</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="effects.css">
@@ -19,9 +20,9 @@
   <span class="t-title">DiskMate 磁盘管家</span>
   <span class="t-badge" id="admin-badge">管理员</span>
   <div class="t-btns">
-    <div class="t-btn" id="tb-min">&#xE921;</div>
-    <div class="t-btn" id="tb-max">&#xE922;</div>
-    <div class="t-btn close" id="tb-close">&#xE8BB;</div>
+    <div class="t-btn" id="tb-min" role="button" tabindex="0" aria-label="最小化">&#xE921;</div>
+    <div class="t-btn" id="tb-max" role="button" tabindex="0" aria-label="最大化">&#xE922;</div>
+    <div class="t-btn close" id="tb-close" role="button" tabindex="0" aria-label="关闭">&#xE8BB;</div>
   </div>
 </div>
 
@@ -118,7 +119,7 @@
       <div class="nav-item" data-page="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 00.3 1.7l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.7-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 11-4 0v-.2a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.7.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.7 1.6 1.6 0 00-1.5-1H3a2 2 0 110-4h.2a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.7l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.7.3 1.6 1.6 0 001-1.5V3a2 2 0 114 0v.2a1.6 1.6 0 001 1.5 1.6 1.6 0 001.7-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.7 1.6 1.6 0 001.5 1h.2a2 2 0 110 4h-.2a1.6 1.6 0 00-1.5 1z"/></svg>
         <span>设置</span></div>
-      <div id="ver-tag">v3.6.2</div>
+      <div id="ver-tag">v3.7.0</div>
     </div>
   </div>
 
@@ -477,7 +478,7 @@
         <input type="text" id="nw-ping" placeholder="输入域名/IP 测试连通，如 baidu.com" style="width:230px">
         <button class="gray" id="nw-pingbtn">Ping</button>
       </div>
-      <div id="home-grid" style="grid-template-columns:340px 1fr">
+      <div id="network-grid" style="grid-template-columns:340px 1fr">
         <div class="card">
           <h3>实时网速</h3>
           <div class="drive-row"><div class="dr-head"><span>⬇ 下载</span><span class="dim" id="nw-down">-- KB/s</span></div><div class="bar"><i id="nw-down-bar" style="width:0%"></i></div></div>
@@ -560,7 +561,7 @@
     <!-- 一键优化 -->
     <div class="page" id="page-optimize">
       <h2>一键优化</h2>
-      <div class="sub">应用一组提升性能与响应速度的系统设置。每项均可单独勾选，且都可逆——需要时取消勾选再点应用即可还原。</div>
+      <div class="sub">应用一组提升性能与响应速度的系统设置。应用前会记录原设置，取消勾选可准确还原；旧版本未留备份的已修改项目不会猜测性还原。</div>
       <div class="toolbar">
         <button id="op-apply">⚡ 应用勾选优化</button>
         <button class="gray" id="op-refresh">刷新当前状态</button>
@@ -600,7 +601,7 @@
       </div>
 
       <div class="s-section">自定义背景</div>
-      <div class="sub" style="margin-bottom:12px">设置图片或视频作为界面背景，卡片会以玻璃质感浮于其上。地址支持 http(s) 链接或本地文件。</div>
+      <div class="sub" style="margin-bottom:12px">设置图片或视频作为界面背景，卡片会以玻璃质感浮于其上。地址支持 HTTPS 链接或本地文件。</div>
       <div class="panel" style="flex:none">
         <div class="set-row">
           <div><div class="s-name">启用自定义背景</div><div class="s-desc">开启后使用下方图片/视频作为界面背景</div></div>
@@ -611,12 +612,12 @@
           <select id="bg-type" style="width:120px"><option value="image">图片</option><option value="video">视频</option></select>
         </div>
         <div class="set-row">
-          <div style="flex:1;min-width:0"><div class="s-name">浅色模式背景</div><div class="s-desc">http(s) 链接或本地文件路径</div>
+          <div style="flex:1;min-width:0"><div class="s-name">浅色模式背景</div><div class="s-desc">HTTPS 链接或本地文件路径</div>
             <div style="display:flex;gap:8px;margin-top:8px"><input type="text" id="bg-light" style="flex:1" placeholder="https://… 或 C:\\图片\\bg.jpg"><button class="gray mini-btn" id="bg-light-pick">选文件</button></div>
           </div>
         </div>
         <div class="set-row">
-          <div style="flex:1;min-width:0"><div class="s-name">深色模式背景</div><div class="s-desc">http(s) 链接或本地文件路径</div>
+          <div style="flex:1;min-width:0"><div class="s-name">深色模式背景</div><div class="s-desc">HTTPS 链接或本地文件路径</div>
             <div style="display:flex;gap:8px;margin-top:8px"><input type="text" id="bg-dark" style="flex:1" placeholder="https://… 或 C:\\图片\\bg.jpg"><button class="gray mini-btn" id="bg-dark-pick">选文件</button></div>
           </div>
         </div>
@@ -637,7 +638,7 @@
       <div class="s-section">关于与更新</div>
       <div class="panel" style="flex:none">
         <div class="set-row">
-          <div><div class="s-name">版本更新<span class="upd-badge" id="upd-badge" style="display:none">有新版本</span></div><div class="s-desc" id="upd-status">当前版本 v3.6.2</div></div>
+          <div><div class="s-name">版本更新<span class="upd-badge" id="upd-badge" style="display:none">有新版本</span></div><div class="s-desc" id="upd-status">当前版本 v3.7.0</div></div>
           <div style="display:flex;gap:8px">
             <button id="upd-check">检查更新</button>
             <button class="gray" id="upd-open" style="display:none">前往下载</button>
@@ -654,12 +655,12 @@
       </div>
     </div>
 
-    <div id="busy-mask"><div id="busy-box"><span class="spin"></span><span id="busy-text">处理中…</span></div></div>
+    <div id="busy-mask" role="status" aria-live="polite" aria-hidden="true"><div id="busy-box"><span class="spin"></span><span id="busy-text">处理中…</span></div></div>
   </div>
 </div>
 
-<div id="toasts"></div>
-<div id="modal-mask"><div id="modal">
+<div id="toasts" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="modal-mask" aria-hidden="true"><div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-body">
   <h4 id="modal-title"></h4>
   <div class="m-body" id="modal-body"></div>
   <div class="m-btns">

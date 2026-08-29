@@ -52,11 +52,10 @@ function hmStats() {
     <div class="stat-card">
       <div class="stat-top">
         <div class="stat-ico">${c.ico}</div>
-        <div class="stat-label">${c.label}</div>
+        <div class="stat-label" title="${esc(c.label)}">${esc(c.label)}</div>
       </div>
       <div class="stat-num ${c.grad ? 'grad' : ''}">${c.num}</div>
     </div>`).join('');
-  ui.stagger($('#page-home'));
 }
 
 async function hmCheck() {
@@ -191,7 +190,8 @@ ConvertTo-Json -InputObject @($r) -Compress -Depth 2`;
       name: String(a.DisplayName).trim(),
       version: a.DisplayVersion || '',
       loc, size: -1,
-      us: a.QuietUninstallString || a.UninstallString || '',
+      // 优先使用交互式卸载命令；静默命令只作为缺失时的兜底。
+      us: a.UninstallString || a.QuietUninstallString || '',
       junction: isJunction(loc),
     });
   }
@@ -357,8 +357,9 @@ async function mvUninstall() {
   const app = mv.apps[mv.sel];
   if (!app.us) return ui.toast('未找到该应用的卸载程序', 'warn');
   if (!await ui.confirm('卸载软件', `启动【${esc(app.name)}】的官方卸载程序？<br><span class="dim">${esc(app.us)}</span>`, { okText: '启动卸载', danger: true })) return;
-  execCmd(`start "" ${app.us.startsWith('"') ? app.us : '"' + app.us + '"'}`);
-  ui.toast('已启动卸载程序，请在弹出的窗口中完成卸载', 'info', 4500);
+  const r = await execCmd(`start "" ${app.us}`);
+  if (r.code === 0) ui.toast('已启动卸载程序，请在弹出的窗口中完成卸载', 'info', 4500);
+  else ui.toast('启动卸载程序失败：' + esc(r.out.trim().slice(0, 180)), 'error', 5000);
 }
 
 $('#mv-target').value = mvGuessTarget();
@@ -402,8 +403,8 @@ function jkBuildCats() {
              path.join(LOCAL, 'Microsoft', 'Windows', 'WER'),
              path.join(PROGRAM_DATA, 'Microsoft', 'Windows', 'WER')],
       patterns: [[WIN_DIR, /^MEMORY\.DMP$/i]], checked: true },
-    { name: 'Windows 日志', desc: '系统安装与升级日志（C:\\Windows\\Logs、Panther）',
-      dirs: [path.join(WIN_DIR, 'Logs'), path.join(WIN_DIR, 'Panther')], checked: true },
+    { name: 'Windows 诊断日志', desc: '系统安装与升级诊断日志；排查系统问题时可能有用，默认不清理',
+      dirs: [path.join(WIN_DIR, 'Logs'), path.join(WIN_DIR, 'Panther')], checked: false },
     { name: 'DirectX / 显卡着色器缓存', desc: '删除后自动重建（首次启动游戏可能稍慢）',
       dirs: [path.join(LOCAL, 'D3DSCache'), path.join(LOCAL, 'NVIDIA', 'DXCache'),
              path.join(LOCAL, 'NVIDIA', 'GLCache'), path.join(LOCAL, 'AMD', 'DxCache')], checked: true },
@@ -1006,7 +1007,7 @@ async function dpDelete() {
   for (const g of dp.groups) g.files = g.files.filter(f => fs.existsSync(f.p));
   dp.groups = dp.groups.filter(g => g.files.length > 1);
   dpRender();
-  const freed = safe.reduce((s, x) => s + x.g.size, 0);
+  const freed = safe.filter(x => !fs.existsSync(x.f.p)).reduce((s, x) => s + x.g.size, 0);
   ui.toast(`已删除 ${ok} 个重复文件，释放约 ${fmt(freed)}` +
     (skipped.length ? `<br><span class="dim">${skipped.length} 个经校验内容不一致，已跳过</span>` : '') +
     (fail ? `（${fail} 个失败）` : ''), (fail || skipped.length) ? 'warn' : 'success', 5500);
@@ -1600,27 +1601,35 @@ const TOOLS = [
       await execCmd('start explorer.exe');
       ui.toast('图标缓存已重建', 'success');
     } },
-  { ico: '🔥', name: '文件粉碎', desc: '用随机数据覆写后删除，防止文件被恢复（不可逆！）',
+  { ico: '🔥', name: '文件粉碎', desc: '覆写后删除文件；机械硬盘效果较可靠，SSD/云盘受存储机制限制无法保证彻底不可恢复',
     run: async () => {
       const files = await ipcRenderer.invoke('pick-files', '选择要粉碎的文件（不可恢复！）');
       if (!files.length) return;
       const total = files.reduce((s, f) => { try { return s + fs.statSync(f).size; } catch { return s; } }, 0);
-      if (!await ui.confirm('文件粉碎', `将<b>彻底粉碎</b> ${files.length} 个文件（${fmt(total)}）：<br>${files.slice(0, 5).map(esc).join('<br>')}${files.length > 5 ? '<br>…' : ''}<br><br><b style="color:#EF4444">粉碎后任何软件都无法恢复！</b>`, { okText: '确认粉碎', danger: true })) return;
-      ui.busy(true, '正在粉碎文件…');
+      if (!await ui.confirm('文件粉碎', `将覆写并删除 ${files.length} 个文件（${fmt(total)}）：<br>${files.slice(0, 5).map(esc).join('<br>')}${files.length > 5 ? '<br>…' : ''}<br><br><b style="color:#EF4444">操作不可撤销。SSD、云盘和写时复制文件系统可能仍保留底层副本，无法承诺绝对不可恢复。</b>`, { okText: '确认粉碎', danger: true })) return;
       let ok = 0, fail = 0;
-      for (const f of files) {
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        ui.busy(true, `正在粉碎 ${i + 1}/${files.length}：${path.basename(f)}`);
+        let handle = null;
         try {
-          const size = fs.statSync(f).size;
-          const fd = fs.openSync(f, 'r+');
+          const size = (await fsp.stat(f)).size;
+          handle = await fsp.open(f, 'r+');
           const buf = crypto.randomBytes(Math.min(size, 4 * 1048576));
           let off = 0;
-          while (off < size) { const n = Math.min(buf.length, size - off); fs.writeSync(fd, buf, 0, n, off); off += n; }
-          fs.closeSync(fd);
+          while (off < size) {
+            const n = Math.min(buf.length, size - off);
+            await handle.write(buf, 0, n, off);
+            off += n;
+          }
+          await handle.sync();
+          await handle.close(); handle = null;
           const tmp = path.join(path.dirname(f), 'dm_' + Math.random().toString(36).slice(2) + '.tmp');
-          fs.renameSync(f, tmp);
-          fs.unlinkSync(tmp);
+          await fsp.rename(f, tmp);
+          await fsp.unlink(tmp);
           ok++;
         } catch { fail++; }
+        finally { try { await handle?.close(); } catch { } }
       }
       ui.busy(false);
       ui.toast(`已粉碎 ${ok} 个文件` + (fail ? `（${fail} 个失败，可能被占用）` : ''), fail ? 'warn' : 'success', 5000);
@@ -1656,16 +1665,17 @@ const TOOLS = [
 ];
 
 $('#tool-grid').innerHTML = TOOLS.map((t, i) => `
-  <div class="tool-card" data-idx="${i}">
+  <div class="tool-card" data-idx="${i}" role="button" tabindex="0" aria-label="${esc(t.name)}：${esc(t.desc)}">
     <div class="t-ico">${t.ico}</div>
     <div class="t-name">${esc(t.name)}</div>
     <div class="t-desc">${esc(t.desc)}</div>
   </div>`).join('');
 $('#tool-grid').querySelectorAll('.tool-card').forEach(card =>
-  card.addEventListener('click', async () => {
+  ui.bindActivation(card, async () => {
     const t = TOOLS[card.dataset.idx];
     if (t.confirm && !await ui.confirm(t.name, t.confirm, { okText: '执行', danger: true })) return;
-    t.run();
+    try { await t.run(); }
+    catch (e) { ui.busy(false); ui.toast(`${esc(t.name)}执行失败：${esc(e.message)}`, 'error', 5000); }
   }));
 
 /* v2.1 懒加载 */
@@ -1735,12 +1745,12 @@ async function dvBackup() {
   ui.busy(true, '正在导出驱动（可能需要几分钟）…');
   fs.mkdirSync(target, { recursive: true });
   // 优先 DISM（含 inf 依赖），失败回退 pnputil
-  let r = await psRun(`Export-WindowsDriver -Online -Destination '${psq(target)}' -ErrorAction SilentlyContinue | Out-Null; Write-Output DONE`);
-  if (!/DONE/.test(r.stdout || '')) r = await execCmd(`pnputil /export-driver * "${target}"`);
+  let r = await psRun(`try{$d=@(Export-WindowsDriver -Online -Destination '${psq(target)}' -ErrorAction Stop);Write-Output "DONE $($d.Count)"}catch{Write-Error $_;exit 1}`);
+  if (r.code !== 0 || !/DONE\s+\d+/.test(r.stdout || '')) r = await execCmd(`pnputil /export-driver * "${target}"`);
   ui.busy(false);
   let count = 0;
   try { count = fs.readdirSync(target).length; } catch { }
-  if (count > 0) {
+  if (r.code === 0 && count > 0) {
     ui.toast(`✅ 驱动已备份到 ${count} 个文件夹`, 'success', 5000);
     ipcRenderer.invoke('open-path', target);
   } else {
@@ -1929,8 +1939,8 @@ $o | ConvertTo-Json -Compress`);
 
 function nwStartSpeed() {
   if (nw.timer) clearInterval(nw.timer);
+  nw.last = null;
   nw.timer = setInterval(async () => {
-    if (!$('#page-network').classList.contains('active')) return;
     const r = await psRun(`$s=Get-NetAdapterStatistics -ErrorAction SilentlyContinue | Measure-Object -Property ReceivedBytes,SentBytes -Sum; $rx=(Get-NetAdapterStatistics | Measure-Object ReceivedBytes -Sum).Sum; $tx=(Get-NetAdapterStatistics | Measure-Object SentBytes -Sum).Sum; Write-Output "$rx $tx"`);
     const m = (r.stdout || '').trim().match(/(\d+)\s+(\d+)/);
     if (!m) return;
@@ -1945,6 +1955,12 @@ function nwStartSpeed() {
     }
     nw.last = { rx, tx, t: now };
   }, 1500);
+}
+
+function nwStopSpeed() {
+  if (nw.timer) clearInterval(nw.timer);
+  nw.timer = null;
+  nw.last = null;
 }
 
 async function nwPorts() {
@@ -2166,7 +2182,10 @@ let cxLoaded = false;
 /* v2.3 懒加载 */
 window.addEventListener('page-show', e => {
   if (e.detail === 'diskhealth') { /* 手动触发 */ }
-  if (e.detail === 'network' && !nwLoaded) { nwLoaded = true; nwInfo(); nwStartSpeed(); }
+  if (e.detail === 'network') {
+    if (!nwLoaded) { nwLoaded = true; nwInfo(); }
+    nwStartSpeed();
+  } else nwStopSpeed();
   if (e.detail === 'ctxmenu' && !cxLoaded) { cxLoaded = true; cxLoad(); }
 });
 
@@ -2238,22 +2257,26 @@ async function rgClean() {
   if (!picked.length) return ui.toast('没有勾选任何项目', 'warn');
   if (!await ui.confirm('清理注册表', `将清理 <b>${picked.length}</b> 个失效项。<br><span class="dim">清理前会先导出 .reg 备份到数据目录，若有异常可双击备份还原。</span>`, { okText: '备份并清理', danger: true })) return;
   ui.busy(true, '正在导出备份并清理…');
-  fs.mkdirSync(DM_DIR, { recursive: true });
-  const backup = path.join(DM_DIR, 'reg-backup-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '') + '.reg');
+  const backupDir = path.join(DM_DIR, 'reg-backup-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, ''));
+  fs.mkdirSync(backupDir, { recursive: true });
   const toReg = p => p.replace(/^HKLM:\\/, 'HKLM\\').replace(/^HKCU:\\/, 'HKCU\\').replace(/^HKCR:\\/, 'HKCR\\');
-  const parts = picked.map(it => {
+  let ok = 0, fail = 0;
+  for (let i = 0; i < picked.length; i++) {
+    const it = picked[i];
+    ui.busy(true, `正在备份并清理 ${i + 1}/${picked.length}…`);
     const rp = toReg(it.path);
-    const del = it.type === '失效启动项'
-      ? `reg delete "${rp}" /v "${String(it.valname).replace(/"/g, '')}" /f >nul 2>&1 && echo OK`
-      : `reg delete "${rp}" /f >nul 2>&1 && echo OK`;
-    return `reg export "${rp}" "${backup}.tmp" /y >nul 2>&1 & type "${backup}.tmp" >> "${backup}" 2>nul & ${del}`;
-  });
-  const r = await execCmd(parts.join(' & ') + ` & del "${backup}.tmp" >nul 2>&1`);
-  const ok = (r.out.match(/OK/g) || []).length;
-  const fail = picked.length - ok;
+    const backupFile = path.join(backupDir, `item-${String(i + 1).padStart(3, '0')}.reg`);
+    const exported = await execCmd(`reg export "${rp}" "${backupFile}" /y`);
+    if (exported.code !== 0 || !fs.existsSync(backupFile)) { fail++; continue; }
+    const command = it.type === '失效启动项'
+      ? `reg delete "${rp}" /v "${String(it.valname).replace(/"/g, '')}" /f`
+      : `reg delete "${rp}" /f`;
+    const deleted = await execCmd(command);
+    if (deleted.code === 0) ok++; else fail++;
+  }
   ui.busy(false);
   await rgScan();
-  ui.toast(`✅ 已清理 ${ok} 个失效项，备份已存到数据目录` + (fail ? `（${fail} 个失败）` : ''), fail ? 'warn' : 'success', 5000);
+  ui.toast(`✅ 已清理 ${ok} 个失效项，独立 .reg 备份已保存` + (fail ? `（${fail} 个失败或未执行）` : ''), fail ? 'warn' : 'success', 5000);
 }
 
 $('#rg-scan').addEventListener('click', rgScan);
@@ -2271,26 +2294,44 @@ let rgLoaded = false;
 const OPT_ITEMS = [
   { id: 'power', name: '高性能电源计划', desc: '切换到高性能电源方案，减少 CPU 降频带来的卡顿',
     check: async () => { const r = await psRun(`(powercfg /getactivescheme)`); return /高性能|High performance|8c5e7fda/i.test(r.stdout || ''); },
+    capture: async () => { const r = await psRun(`$s=(powercfg /getactivescheme | Out-String);if($s -match '[0-9a-fA-F-]{36}'){$matches[0]}`); return (r.stdout || '').trim().match(/[0-9a-fA-F-]{36}/)?.[0] || null; },
     apply: () => execCmd('powercfg -setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'),
-    revert: () => execCmd('powercfg -setactive 381b4222-f694-41f0-9685-ff5bb260df2e') },
+    revert: backup => /^[0-9a-f-]{36}$/i.test(backup || '') ? execCmd(`powercfg -setactive ${backup}`) : Promise.resolve({ code: 1, out: '没有可用的原电源方案备份' }) },
   { id: 'visual', name: '视觉效果偏向性能', desc: '关闭部分窗口动画与阴影，界面更跟手（不影响字体清晰度）',
     check: async () => { const r = await psRun(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' -Name VisualFXSetting -ErrorAction SilentlyContinue).VisualFXSetting`); return String((r.stdout || '').trim()) === '2'; },
+    capture: async () => { const r = await psRun(`$v=(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' -Name VisualFXSetting -ErrorAction SilentlyContinue).VisualFXSetting;if($null -eq $v){'__MISSING__'}else{$v}`); const v=(r.stdout || '').trim(); return v === '__MISSING__' ? null : +v; },
     apply: () => psRun(`New-Item 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' -Force|Out-Null;Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' -Name VisualFXSetting -Value 2`),
-    revert: () => psRun(`Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' -Name VisualFXSetting -Value 0 -ErrorAction SilentlyContinue`) },
+    revert: backup => backup == null
+      ? psRun(`Remove-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' -Name VisualFXSetting -ErrorAction SilentlyContinue`)
+      : psRun(`Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VisualEffects' -Name VisualFXSetting -Value ${+backup}`) },
   { id: 'menushow', name: '加快菜单弹出速度', desc: '缩短菜单展开延迟（MenuShowDelay 400→0）',
     check: async () => { const r = await psRun(`(Get-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name MenuShowDelay -ErrorAction SilentlyContinue).MenuShowDelay`); return String((r.stdout || '').trim()) === '0'; },
+    capture: async () => { const r = await psRun(`$v=(Get-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name MenuShowDelay -ErrorAction SilentlyContinue).MenuShowDelay;if($null -eq $v){'__MISSING__'}else{$v}`); const v=(r.stdout || '').trim(); return v === '__MISSING__' ? null : v; },
     apply: () => psRun(`Set-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name MenuShowDelay -Value 0`),
-    revert: () => psRun(`Set-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name MenuShowDelay -Value 400`) },
+    revert: backup => backup == null
+      ? psRun(`Remove-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name MenuShowDelay -ErrorAction SilentlyContinue`)
+      : psRun(`Set-ItemProperty 'HKCU:\\Control Panel\\Desktop' -Name MenuShowDelay -Value '${psq(backup)}'`) },
   { id: 'bgapps', name: '关闭后台应用', desc: '禁止 UWP 应用在后台自动运行，省内存省电',
     check: async () => { const r = await psRun(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' -Name GlobalUserDisabled -ErrorAction SilentlyContinue).GlobalUserDisabled`); return String((r.stdout || '').trim()) === '1'; },
+    capture: async () => { const r = await psRun(`$v=(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' -Name GlobalUserDisabled -ErrorAction SilentlyContinue).GlobalUserDisabled;if($null -eq $v){'__MISSING__'}else{$v}`); const v=(r.stdout || '').trim(); return v === '__MISSING__' ? null : +v; },
     apply: () => psRun(`New-Item 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' -Force|Out-Null;Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' -Name GlobalUserDisabled -Value 1`),
-    revert: () => psRun(`Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' -Name GlobalUserDisabled -Value 0 -ErrorAction SilentlyContinue`) },
+    revert: backup => backup == null
+      ? psRun(`Remove-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' -Name GlobalUserDisabled -ErrorAction SilentlyContinue`)
+      : psRun(`Set-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\BackgroundAccessApplications' -Name GlobalUserDisabled -Value ${+backup}`) },
   { id: 'gamebar', name: '关闭 Xbox Game Bar', desc: '关闭游戏栏与后台录制，减少资源占用',
-    check: async () => { const r = await psRun(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\GameBar' -Name UseNexusForGameBarEnabled -ErrorAction SilentlyContinue).UseNexusForGameBarEnabled`); return String((r.stdout || '').trim()) === '0'; },
-    apply: () => psRun(`New-Item 'HKCU:\\Software\\Microsoft\\GameBar' -Force|Out-Null;Set-ItemProperty 'HKCU:\\Software\\Microsoft\\GameBar' -Name UseNexusForGameBarEnabled -Value 0;Set-ItemProperty 'HKCU:\\System\\GameConfigStore' -Name GameDVR_Enabled -Value 0 -ErrorAction SilentlyContinue`),
-    revert: () => psRun(`Set-ItemProperty 'HKCU:\\Software\\Microsoft\\GameBar' -Name UseNexusForGameBarEnabled -Value 1 -ErrorAction SilentlyContinue`) },
+    check: async () => { const r = await psRun(`$n=(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\GameBar' -Name UseNexusForGameBarEnabled -ErrorAction SilentlyContinue).UseNexusForGameBarEnabled;$d=(Get-ItemProperty 'HKCU:\\System\\GameConfigStore' -Name GameDVR_Enabled -ErrorAction SilentlyContinue).GameDVR_Enabled;Write-Output "$n $d"`); return /^0\s+0$/.test((r.stdout || '').trim()); },
+    capture: async () => { const r = await psRun(`$n=(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\GameBar' -Name UseNexusForGameBarEnabled -ErrorAction SilentlyContinue).UseNexusForGameBarEnabled;$d=(Get-ItemProperty 'HKCU:\\System\\GameConfigStore' -Name GameDVR_Enabled -ErrorAction SilentlyContinue).GameDVR_Enabled;[ordered]@{n=$n;d=$d}|ConvertTo-Json -Compress`); return parseJsonArray(r.stdout || r.out)[0] || { n: null, d: null }; },
+    apply: () => psRun(`New-Item 'HKCU:\\Software\\Microsoft\\GameBar' -Force|Out-Null;New-Item 'HKCU:\\System\\GameConfigStore' -Force|Out-Null;Set-ItemProperty 'HKCU:\\Software\\Microsoft\\GameBar' -Name UseNexusForGameBarEnabled -Value 0;Set-ItemProperty 'HKCU:\\System\\GameConfigStore' -Name GameDVR_Enabled -Value 0`),
+    revert: backup => psRun(`${backup?.n == null ? "Remove-ItemProperty 'HKCU:\\Software\\Microsoft\\GameBar' -Name UseNexusForGameBarEnabled -ErrorAction SilentlyContinue" : `Set-ItemProperty 'HKCU:\\Software\\Microsoft\\GameBar' -Name UseNexusForGameBarEnabled -Value ${+backup.n}`} ; ${backup?.d == null ? "Remove-ItemProperty 'HKCU:\\System\\GameConfigStore' -Name GameDVR_Enabled -ErrorAction SilentlyContinue" : `Set-ItemProperty 'HKCU:\\System\\GameConfigStore' -Name GameDVR_Enabled -Value ${+backup.d}`}`) },
 ];
 const op = { state: {} };
+let optBackups = loadConfig().optBackups || {};
+
+function saveOptBackups() {
+  const cfg = loadConfig();
+  cfg.optBackups = optBackups;
+  saveConfig(cfg);
+}
 
 async function opRefresh() {
   $('#op-status').textContent = '正在读取当前设置…';
@@ -2317,15 +2358,30 @@ function opRender() {
 async function opApply() {
   $('#op-apply').disabled = true;
   ui.busy(true, '正在应用优化设置…');
-  let changed = 0;
+  let changed = 0, failed = 0;
   for (const it of OPT_ITEMS) {
     const want = !!op.state[it.id];
     let cur; try { cur = await it.check(); } catch { cur = false; }
-    if (want !== cur) { try { await (want ? it.apply() : it.revert()); changed++; } catch { } }
+    if (want === cur) continue;
+    try {
+      const hasBackup = Object.prototype.hasOwnProperty.call(optBackups, it.id);
+      if (want && !hasBackup) {
+        const backup = await it.capture();
+        if (it.id === 'power' && !backup) throw new Error('无法读取当前电源方案');
+        optBackups[it.id] = backup;
+        saveOptBackups();
+      }
+      if (!want && !hasBackup) throw new Error('旧版本未保存该项原设置，已避免猜测性还原');
+      const result = await (want ? it.apply() : it.revert(optBackups[it.id]));
+      if (result && result.code !== 0) throw new Error(result.stderr || result.out || '命令执行失败');
+      changed++;
+      if (!want) { delete optBackups[it.id]; saveOptBackups(); }
+    } catch { failed++; }
   }
   ui.busy(false); $('#op-apply').disabled = false;
   await opRefresh();
-  ui.toast(changed ? `✅ 已应用 ${changed} 项更改（部分需重启或重开资源管理器生效）` : '设置无变化', 'success', 4500);
+  const message = changed ? `✅ 已应用 ${changed} 项更改（部分需重启或重开资源管理器生效）` : '设置无变化';
+  ui.toast(message + (failed ? `<br><span class="dim">${failed} 项未执行；缺少原设置备份时不会猜测性还原</span>` : ''), failed ? 'warn' : 'success', 5000);
 }
 
 $('#op-apply').addEventListener('click', opApply);
@@ -2383,14 +2439,14 @@ window.addEventListener('page-show', e => {
 });
 // 首屏首页卡片入场
 window.addEventListener('DOMContentLoaded', () => ui.stagger(document.getElementById('page-home')));
-setTimeout(() => ui.stagger(document.getElementById('page-home')), 60);
 
 /* ============================================================
  * v3.4 —— 自定义背景（图片 / 视频 · 亮暗分设 · 模糊 · 遮罩）
  * ============================================================ */
 function bgToUrl(p) {
   if (!p) return '';
-  if (/^(https?:|file:|data:)/i.test(p)) return p;
+  if (/^(https:|file:|data:)/i.test(p)) return p;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(p)) return '';
   let u = p.replace(/\\/g, '/');
   if (!/^\//.test(u)) u = '/' + u;
   return 'file://' + encodeURI(u).replace(/#/g, '%23').replace(/\?/g, '%3F');
@@ -2400,12 +2456,14 @@ function applyBg() {
   const b = (loadConfig().bg) || {};
   const bg = $('#app-bg'), mask = $('#app-bg-mask');
   if (!bg || !mask) return;
+  clearInterval(window._bgTimer); window._bgTimer = null;
   bg.innerHTML = ''; bg.style.backgroundImage = '';
   const dark = document.documentElement.dataset.theme === 'dark';
   const src = dark ? (b.dark || b.light) : (b.light || b.dark);
   if (!b.enabled || !src) { document.documentElement.classList.remove('has-bg'); return; }
   document.documentElement.classList.add('has-bg');
   const url = bgToUrl(src.trim());
+  if (!url) { document.documentElement.classList.remove('has-bg'); return; }
   if (b.type === 'video') {
     const v = document.createElement('video');
     v.src = url; v.autoplay = true; v.loop = true; v.muted = true;
@@ -2424,8 +2482,7 @@ function applyBg() {
     : ov < 0 ? `rgba(255,255,255,${-ov / 100})` : 'transparent';
 
   // 图片背景每 30 秒交叉淡入切换（配合随机图 API 可自动换壁纸）
-  clearInterval(window._bgTimer);
-  if (b.enabled && src && b.type === 'image') {
+  if (b.enabled && /^https:/i.test(url) && b.type === 'image') {
     window._bgTimer = setInterval(bgRotate, 30000);
   }
 }
@@ -2439,6 +2496,7 @@ function bgRotate() {
   const src = dark ? (b.dark || b.light) : (b.light || b.dark);
   if (!src) return;
   const u = bgToUrl(src.trim());
+  if (!/^https:/i.test(u)) return;
   const nu = u + (u.includes('?') ? '&' : '?') + '_dm=' + Date.now();
   const bg = $('#app-bg'), bg2 = $('#app-bg2');
   const img = new Image();
@@ -2498,6 +2556,16 @@ const REPO_OWNER = '945967063', REPO_NAME = 'DiskMate';
 let APP_VER = '3.5.0';
 try { APP_VER = require('./package.json').version; } catch { }
 
+function trustedReleaseUrl(raw) {
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== 'https:') return null;
+    if (host !== 'github.com' && !host.endsWith('.githubusercontent.com')) return null;
+    return u.toString();
+  } catch { return null; }
+}
+
 function cmpVer(a, b) {
   const pa = String(a).split('.').map(n => parseInt(n) || 0);
   const pb = String(b).split('.').map(n => parseInt(n) || 0);
@@ -2509,22 +2577,23 @@ async function checkUpdate(manual) {
   if (manual) $('#upd-status').textContent = '正在检查更新…';
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`,
-      { headers: { 'Accept': 'application/vnd.github+json' } });
+      { headers: { 'Accept': 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     const latest = String(j.tag_name || '').replace(/^v/i, '');
-    if (!latest) throw new Error('no tag');
+    if (!/^\d+\.\d+\.\d+$/.test(latest)) throw new Error('invalid release tag');
     if (cmpVer(latest, APP_VER) > 0) {
       $('#upd-status').textContent = `发现新版本 v${latest}（当前 v${APP_VER}）`;
       $('#upd-badge').style.display = '';
       const btn = $('#upd-open'); btn.style.display = '';
       const asset = (j.assets || []).find(a => /\.exe$/i.test(a.name || ''));
-      if (asset) {
+      const assetUrl = asset && trustedReleaseUrl(asset.browser_download_url);
+      if (assetUrl) {
         btn.textContent = `⬇ 下载并安装 v${latest}`;
-        btn.onclick = () => downloadAndUpdate(asset.browser_download_url, latest, j.html_url);
+        btn.onclick = () => downloadAndUpdate(assetUrl, latest, trustedReleaseUrl(j.html_url));
       } else {
         btn.textContent = '前往下载';
-        btn.onclick = () => ipcRenderer.invoke('open-external', j.html_url);
+        btn.onclick = () => ipcRenderer.invoke('open-external', trustedReleaseUrl(j.html_url) || `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`);
       }
       if (manual) ui.toast(`🎉 发现新版本 v${latest}，点「下载并安装」一键更新`, 'success', 5000);
       else ui.toast(`发现新版本 v${latest}，可在设置中一键更新`, 'info', 5000);
@@ -2540,24 +2609,47 @@ async function checkUpdate(manual) {
 }
 // 应用内下载新版安装包并运行安装（带进度）
 async function downloadAndUpdate(url, ver, pageUrl) {
+  const safeUrl = trustedReleaseUrl(url);
+  if (!safeUrl) return ui.toast('已拦截不受信任的更新地址', 'error', 5000);
+  if (!/^\d+\.\d+\.\d+$/.test(ver)) return ui.toast('更新版本号格式无效', 'error', 5000);
   const dest = path.join(os.tmpdir(), `DiskMate-Setup-${ver}.exe`);
   ui.busy(true, '正在下载更新… 0%');
+  let output = null, complete = false;
   try {
-    const res = await fetch(url);
+    const res = await fetch(safeUrl, { redirect: 'follow', signal: AbortSignal.timeout(10 * 60 * 1000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!trustedReleaseUrl(res.url)) throw new Error('下载被重定向到不受信任的地址');
     const total = parseInt(res.headers.get('content-length')) || 0;
+    const maxInstallerSize = 512 * 1024 * 1024;
+    if (total > maxInstallerSize) throw new Error('安装包大小超过 512 MB 安全上限');
     const reader = res.body.getReader();
-    const chunks = []; let received = 0, lastPct = -1;
+    output = await fsp.open(dest, 'w');
+    let received = 0, lastPct = -1;
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      chunks.push(value); received += value.length;
+      const chunk = Buffer.from(value);
+      if (received + chunk.length > maxInstallerSize) throw new Error('安装包大小超过 512 MB 安全上限');
+      let offset = 0;
+      while (offset < chunk.length) {
+        const { bytesWritten } = await output.write(chunk, offset, chunk.length - offset, null);
+        if (!bytesWritten) throw new Error('写入安装包失败');
+        offset += bytesWritten;
+      }
+      received += chunk.length;
       if (total) {
         const pct = Math.round(received / total * 100);
         if (pct !== lastPct) { lastPct = pct; ui.busy(true, `正在下载更新… ${pct}%（${fmt(received)}/${fmt(total)}）`); }
       } else ui.busy(true, `正在下载更新… ${fmt(received)}`);
     }
-    fs.writeFileSync(dest, Buffer.concat(chunks.map(c => Buffer.from(c))));
+    await output.close(); output = null;
+    if (total && received !== total) throw new Error(`下载不完整（${fmt(received)}/${fmt(total)}）`);
+    if (received < 1024 * 1024) throw new Error('安装包大小异常');
+    const verify = await fsp.open(dest, 'r');
+    const header = Buffer.alloc(2);
+    try { await verify.read(header, 0, 2, 0); } finally { await verify.close(); }
+    if (header.toString('ascii') !== 'MZ') throw new Error('下载文件不是有效的 Windows 安装包');
+    complete = true;
     ui.busy(false);
     if (await ui.confirm('下载完成', `新版本 v${ver} 已下载完成。<br>现在关闭程序并开始安装更新？<br><span class="dim">安装向导会引导你完成更新。</span>`, { okText: '立即安装' })) {
       const r = await ipcRenderer.invoke('run-and-quit', dest);
@@ -2566,9 +2658,11 @@ async function downloadAndUpdate(url, ver, pageUrl) {
       ui.toast('安装包已下载到：' + esc(dest), 'info', 5000);
     }
   } catch (e) {
+    try { await output?.close(); } catch { }
+    if (!complete) try { await fsp.unlink(dest); } catch { }
     ui.busy(false);
     if (await ui.confirm('下载失败', `应用内下载失败（${esc(e.message)}）。<br>是否改用浏览器手动下载？`, { okText: '浏览器下载' }))
-      ipcRenderer.invoke('open-external', pageUrl);
+      ipcRenderer.invoke('open-external', pageUrl || `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases`);
   }
 }
 

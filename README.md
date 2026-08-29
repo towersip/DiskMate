@@ -9,7 +9,7 @@
 应用搬家 · 垃圾清理 · 空间分析 · 系统优化 · 硬件监测 —— 21 大功能模块
 
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0ea5e9)
-![electron](https://img.shields.io/badge/Electron-33-47848F)
+![electron](https://img.shields.io/badge/Electron-44-47848F)
 ![license](https://img.shields.io/badge/license-MIT-10b981)
 
 </div>
@@ -85,6 +85,13 @@ npm start
 
 开发模式直接加载 `app\` 源码；修改文件后重启程序（或按 **Ctrl+R** 刷新）即可生效。按 **F12** 打开开发者工具实时调试界面。
 
+界面回归测试需要 Node.js 22 及以上版本，会在隔离的临时配置目录中启动应用并检查全部 21 个页面：
+
+```bat
+cd app
+npm run test:ui
+```
+
 ## 🏗️ 项目结构
 
 ```
@@ -98,6 +105,8 @@ DiskMate/
 │   ├── util.js          # PowerShell 调用 / 文件遍历 / 回收站
 │   ├── ui.js            # Toast / Modal / 主题 / 导航
 │   └── package.json
+├── scripts/
+│   └── ui-smoke.js      # 21 页面双尺寸界面回归测试
 ├── build.bat / build.ps1  # 一键构建脚本
 ├── 一键推送.bat            # 本地 git push helper
 ├── CHANGELOG.md

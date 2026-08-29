@@ -1,18 +1,23 @@
 {
   "name": "diskmate",
   "productName": "DiskMate 磁盘管家",
-  "version": "3.6.2",
+  "version": "3.7.0",
   "description": "应用搬家 · 垃圾清理 · 空间分析 · 启动项管理 · 微信/QQ专清",
   "author": "lihaha",
   "main": "main.js",
   "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
+    "postinstall": "install-electron",
     "start": "electron .",
+    "test:ui": "node ../scripts/ui-smoke.js",
     "dist": "electron-builder --win nsis --x64",
     "dist:dir": "electron-builder --win dir --x64"
   },
   "devDependencies": {
-    "electron": "33.4.11",
+    "electron": "44.0.0",
     "electron-builder": "26.15.3"
   },
   "build": {

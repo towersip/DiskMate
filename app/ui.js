@@ -11,6 +11,7 @@ const ui = {
   },
 
   _modalResolve: null,
+  _focusBeforeModal: null,
   confirm(title, bodyHtml, { okText = '确定', danger = false, showCancel = true } = {}) {
     return new Promise(resolve => {
       // 若已有未决弹窗，先以 false 结算，避免其 await 永久挂起
@@ -23,16 +24,23 @@ const ui = {
       ok.className = danger ? 'red' : '';
       $('#modal-cancel').style.display = showCancel ? '' : 'none';
       $('#modal-mask').classList.add('show');
+      $('#modal-mask').setAttribute('aria-hidden', 'false');
+      ui._focusBeforeModal = document.activeElement;
+      requestAnimationFrame(() => ok.focus());
     });
   },
   alert(title, bodyHtml) { return ui.confirm(title, bodyHtml, { showCancel: false }); },
   _closeModal(v) {
     $('#modal-mask').classList.remove('show');
+    $('#modal-mask').setAttribute('aria-hidden', 'true');
     if (ui._modalResolve) { ui._modalResolve(v); ui._modalResolve = null; }
+    if (ui._focusBeforeModal && typeof ui._focusBeforeModal.focus === 'function') ui._focusBeforeModal.focus();
+    ui._focusBeforeModal = null;
   },
 
   busy(show, text) {
     $('#busy-mask').classList.toggle('show', !!show);
+    $('#busy-mask').setAttribute('aria-hidden', show ? 'false' : 'true');
     if (text) $('#busy-text').textContent = text;
   },
 
@@ -43,38 +51,84 @@ const ui = {
   },
 
   go(page) {
+    const target = $('#page-' + page);
+    if (!target) return false;
     $$('.nav-item').forEach(i => i.classList.toggle('active', i.dataset.page === page));
+    $$('.nav-item').forEach(i => i.toggleAttribute('aria-current', i.dataset.page === page));
     $$('.page').forEach(p => p.classList.remove('active'));
-    $('#page-' + page).classList.add('active');
+    target.classList.add('active');
+    target.scrollTop = 0;
     // 手风琴：展开当前项所在分组，收起其它分组
     const act = document.querySelector('.nav-item.active');
     const grp = act ? act.closest('.nav-group') : null;
-    $$('.nav-group').forEach(g => g.classList.toggle('collapsed', g !== grp));
+    $$('.nav-group').forEach(g => {
+      const collapsed = g !== grp;
+      g.classList.toggle('collapsed', collapsed);
+      const head = g.querySelector('.nav-group-head');
+      if (head) head.setAttribute('aria-expanded', String(!collapsed));
+    });
     window.dispatchEvent(new CustomEvent('page-show', { detail: page }));
+    return true;
   },
 };
 
+function bindActivation(el, onActivate) {
+  if (!el) return;
+  if (!el.hasAttribute('role')) el.setAttribute('role', 'button');
+  if (!el.hasAttribute('tabindex')) el.tabIndex = 0;
+  el.addEventListener('click', onActivate);
+  el.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    onActivate(e);
+  });
+}
+ui.bindActivation = bindActivation;
+
 // 分组标题点击折叠/展开（手风琴，一次只开一个）
 $$('.nav-group-head').forEach(h =>
-  h.addEventListener('click', () => {
+  bindActivation(h, () => {
     const g = h.parentElement;
     const willOpen = g.classList.contains('collapsed');
-    $$('.nav-group').forEach(x => x.classList.toggle('collapsed', !(willOpen && x === g)));
+    $$('.nav-group').forEach(x => {
+      const collapsed = !(willOpen && x === g);
+      x.classList.toggle('collapsed', collapsed);
+      const head = x.querySelector('.nav-group-head');
+      if (head) head.setAttribute('aria-expanded', String(!collapsed));
+    });
   }));
 // 初始全部折叠（首页无分组）
-$$('.nav-group').forEach(g => g.classList.add('collapsed'));
+$$('.nav-group').forEach(g => {
+  g.classList.add('collapsed');
+  g.querySelector('.nav-group-head')?.setAttribute('aria-expanded', 'false');
+});
 
 $('#modal-ok').addEventListener('click', () => ui._closeModal(true));
 $('#modal-cancel').addEventListener('click', () => ui._closeModal(false));
 $('#modal-mask').addEventListener('click', e => { if (e.target.id === 'modal-mask') ui._closeModal(false); });
+document.addEventListener('keydown', e => {
+  if (!$('#modal-mask').classList.contains('show')) return;
+  if (e.key === 'Escape') { e.preventDefault(); ui._closeModal(false); }
+  else if (e.key === 'Enter' && e.target.id === 'modal-ok') { e.preventDefault(); ui._closeModal(true); }
+  else if (e.key === 'Tab') {
+    const focusable = [$('#modal-cancel'), $('#modal-ok')].filter(el => el && getComputedStyle(el).display !== 'none');
+    if (!focusable.length) return;
+    const index = focusable.indexOf(document.activeElement);
+    const next = e.shiftKey
+      ? focusable[(index <= 0 ? focusable.length : index) - 1]
+      : focusable[(index + 1) % focusable.length];
+    e.preventDefault(); next.focus();
+  }
+});
 
 $$('.nav-item').forEach(item =>
-  item.addEventListener('click', () => ui.go(item.dataset.page)));
+  bindActivation(item, () => ui.go(item.dataset.page)));
+$('.nav-item.active')?.setAttribute('aria-current', 'true');
 
 /* 窗口控制 */
-$('#tb-min').addEventListener('click', () => ipcRenderer.send('win-min'));
-$('#tb-max').addEventListener('click', () => ipcRenderer.send('win-max'));
-$('#tb-close').addEventListener('click', () => ipcRenderer.send('win-close'));
+bindActivation($('#tb-min'), () => ipcRenderer.send('win-min'));
+bindActivation($('#tb-max'), () => ipcRenderer.send('win-max'));
+bindActivation($('#tb-close'), () => ipcRenderer.send('win-close'));
 ipcRenderer.on('win-state', (e, maximized) => {
   $('#tb-max').innerHTML = maximized ? '&#xE923;' : '&#xE922;';
 });
@@ -138,14 +192,14 @@ ui.countUp = (el, to, { dur = 900, suffix = '', decimals = 0 } = {}) => {
 ui.stagger = container => {
   const cards = (container || document).querySelectorAll('.stat-card, .card, .hw-card, .tool-card');
   cards.forEach((c, i) => {
-    c.style.setProperty('--i', i);
+    c.style.setProperty('--i', Math.min(i, 6));
     c.classList.remove('stagger-in'); void c.offsetWidth; c.classList.add('stagger-in');
   });
 };
 
 /* 首页快捷操作 */
 document.querySelectorAll('.quick-btn[data-go]').forEach(b =>
-  b.addEventListener('click', () => ui.go(b.dataset.go)));
+  bindActivation(b, () => ui.go(b.dataset.go)));
 
 /* 表格单选辅助 */
 function bindRowSelect(tbody, onSelect) {

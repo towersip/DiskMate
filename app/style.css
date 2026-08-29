@@ -104,6 +104,11 @@ button:disabled { background: var(--text2) !important; opacity: .5; cursor: defa
 button.gray { background: transparent; color: var(--text); border: 1px solid var(--border); }
 button.gray:hover { background: var(--hover); }
 button.red { background: linear-gradient(135deg, #EF4444, #DC2626); }
+button:focus-visible, input:focus-visible, select:focus-visible,
+[role="button"]:focus-visible, .nav-item:focus-visible, .nav-group-head:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
 
 input[type=text], select {
   border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 12.5px;
@@ -147,7 +152,8 @@ tbody tr.selected { background: var(--sel); }
 .mini-btn:hover { background: var(--accent); color: #fff; transform: none; }
 
 /* ================= 首页 ================= */
-#home-grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; flex: 1; min-height: 0; }
+#home-grid, #network-grid { display: grid; grid-template-columns: 320px 1fr; gap: 16px; flex: 1; min-height: 0; }
+#page-home { overflow-y: auto; scrollbar-gutter: stable; }
 .card {
   background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 18px; box-shadow: var(--shadow);
@@ -406,6 +412,9 @@ input[type=text], select { border-radius: 10px; }
   user-select: none;
 }
 .nav-group-head:hover { color: var(--accent); opacity: 1; }
+.nav-group-head:focus-visible, .nav-item:focus-visible, .tool-card:focus-visible, .quick-btn:focus-visible {
+  color: var(--text); border-radius: 12px;
+}
 .nav-group-head .chev { width: 12px; height: 12px; transition: transform .22s; opacity: .8; }
 .nav-group.collapsed .chev { transform: rotate(-90deg); }
 .nav-group-body { overflow: hidden; max-height: 320px; transition: max-height .25s ease, opacity .2s; }
