@@ -1,6 +1,6 @@
 [package]
 name = "diskmate"
-version = "4.0.0"
+version = "4.1.0"
 description = "DiskMate 磁盘管家"
 authors = ["lihaha"]
 edition = "2021"

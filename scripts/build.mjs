@@ -3,7 +3,7 @@ import { Script } from 'node:vm';
 
 // The whole app directory is embedded by Tauri. Reject stray files, including
 // a leftover Electron installation, before starting a release build.
-const scripts = ['util.js', 'ui.js', 'renderer.js', 'scan.js', 'moves.js', 'updater.js'];
+const scripts = ['util.js', 'ui.js', 'junk.js', 'renderer.js', 'scan.js', 'moves.js', 'updater.js'];
 const assets = ['index.html', 'style.css', 'effects.css', 'logo.png', ...scripts];
 const actual = await readdir('app');
 const extra = actual.filter(name => !assets.includes(name));

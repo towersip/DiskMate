@@ -58,6 +58,8 @@ struct LargeFile {
     size: u64,
     p: PathBuf,
     mtime: u64,
+    protected: bool,
+    installer: bool,
 }
 
 #[derive(Serialize)]
@@ -259,6 +261,8 @@ fn scan(
                 largest.push(Reverse(LargeFile {
                     p: entry.path(),
                     size,
+                    protected: false,
+                    installer: false,
                     mtime: meta
                         .modified()
                         .ok()
@@ -275,6 +279,10 @@ fn scan(
     }
 
     result.large = largest.into_sorted_vec().into_iter().map(|f| f.0).collect();
+    for file in &mut result.large {
+        file.protected = crate::cleanup::junk::protected(&file.p);
+        file.installer = crate::cleanup::junk::requires_review(&file.p);
+    }
     if kind == Duplicates && !result.cancelled {
         find_duplicates(by_size, &mut result, cancel, &mut progress);
     }

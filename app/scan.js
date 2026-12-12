@@ -315,6 +315,8 @@ async function bfScan() {
   bf.items = [];
   $('#bf-table tbody').innerHTML = '';
   $('#bf-all').checked = false;
+  $('#bf-all').indeterminate = false;
+  $('#bf-all').disabled = true;
   $('#bf-scan').disabled = true; $('#bf-stop').disabled = false; $('#bf-del').disabled = true;
   $('#bf-status').textContent = '正在扫描：' + target;
   bf.state = { onProgress: ({ files, matched }) => {
@@ -331,40 +333,52 @@ async function bfScan() {
     $('#bf-status').textContent = e.message === 'cancelled' ? '扫描已停止。' : '扫描出错：' + e.message;
   } finally {
     $('#bf-scan').disabled = false; $('#bf-stop').disabled = true;
-    $('#bf-del').disabled = !bf.items.length;
+    bfSelection();
   }
+}
+
+function bfSelection() {
+  const bulk = bf.items.filter(f => !f.protected && !f.installer);
+  $('#bf-all').disabled = !bulk.length;
+  $('#bf-all').checked = !!bulk.length && bulk.every(f => f.checked);
+  $('#bf-all').indeterminate = !$('#bf-all').checked && bulk.some(f => f.checked);
+  $('#bf-del').disabled = !bf.items.some(f => f.checked && !f.protected);
 }
 
 function bfRender() {
   $('#bf-table tbody').innerHTML = bf.items.map((f, i) => `
     <tr data-idx="${i}">
-      <td><input type="checkbox" data-idx="${i}" ${f.checked ? 'checked' : ''}></td>
+      <td><input type="checkbox" data-idx="${i}" ${f.protected ? 'disabled' : ''} ${f.checked ? 'checked' : ''}></td>
       <td class="num">${fmt(f.size)}</td>
-      <td title="${esc(path.basename(f.p))}">${esc(path.basename(f.p))}</td>
+      <td title="${esc(path.basename(f.p))}">${esc(path.basename(f.p))}
+        ${f.protected ? '<br><small>修复缓存 · 建议保留</small>' : f.installer ? '<br><small>疑似安装包 · 需核对</small>' : ''}</td>
       <td class="dim" title="${esc(path.dirname(f.p))}">${esc(path.dirname(f.p))}</td>
       <td class="dim">${new Date(f.mtime).toLocaleDateString('zh-CN')}</td>
       <td><button class="mini-btn" data-open="${i}">位置</button></td>
     </tr>`).join('') || '<tr><td colspan="6"><div class="empty-state"><span class="es-ico">📂</span>未找到符合条件的大文件</div></td></tr>';
   const tb = $('#bf-table tbody');
   tb.querySelectorAll('input').forEach(cb =>
-    cb.addEventListener('change', () => bf.items[cb.dataset.idx].checked = cb.checked));
+    cb.addEventListener('change', () => {
+      bf.items[cb.dataset.idx].checked = cb.checked;
+      bfSelection();
+    }));
   tb.querySelectorAll('[data-open]').forEach(b =>
     b.addEventListener('click', () => desktop.showInFolder(bf.items[b.dataset.open].p)));
 }
 
 async function bfDelete() {
-  const picked = bf.items.filter(f => f.checked);
+  const picked = bf.items.filter(f => f.checked && !f.protected);
   if (!picked.length) return ui.toast('请先勾选要删除的文件', 'warn');
   const total = picked.reduce((s, f) => s + f.size, 0);
-  if (!await ui.confirm('删除到回收站', `将把 <b>${picked.length}</b> 个文件（共 <b>${fmt(total)}</b>）移入回收站。`, { okText: '删除', danger: true })) return;
+  const tip = picked.some(f => f.installer) ? '<br>包含疑似安装包，请确认安装已完成且无需保留离线副本。' : '';
+  if (!await ui.confirm('删除到回收站', `将把 <b>${picked.length}</b> 个文件（共 <b>${fmt(total)}</b>）移入回收站。${tip}`, { okText: '删除', danger: true })) return;
   ui.busy(true, '正在移入回收站…');
   try {
     const { ok, fail, removed } = await recycleFiles(picked.map(f => f.p));
     const gone = new Set(removed);
     const size = picked.filter(f => gone.has(f.p)).reduce((s, f) => s + f.size, 0);
     bf.items = bf.items.filter(f => !gone.has(f.p));
-    $('#bf-all').checked = !!bf.items.length && bf.items.every(f => f.checked);
-    $('#bf-del').disabled = !bf.items.length;
+    bfSelection();
     bfRender();
     ui.toast(`已移入回收站 ${ok} 个文件，共 ${fmt(size)}` + (fail ? `（${fail} 个失败，可能被占用）` : ''), fail ? 'warn' : 'success', 5000);
   } catch (e) {
@@ -384,7 +398,8 @@ $('#bf-stop').addEventListener('click', () => stopScan(bf.state));
 $('#bf-del').addEventListener('click', bfDelete);
 $('#bf-all').addEventListener('change', () => {
   const on = $('#bf-all').checked;
-  bf.items.forEach(f => f.checked = on);
+  bf.items.forEach(f => { if (!on || (!f.protected && !f.installer)) f.checked = on; });
+  bfSelection();
   bfRender();
 });
 

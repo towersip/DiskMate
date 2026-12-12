@@ -2,13 +2,15 @@ use crate::desktop::{env_path, picked};
 use serde::Serialize;
 use std::{
     collections::HashSet,
-    env, fs,
+    fs,
     io::Write,
     os::windows::fs::{MetadataExt, OpenOptionsExt},
     path::{Component, Path, PathBuf},
     sync::{LazyLock, Mutex},
 };
 use tauri::Manager;
+
+pub mod junk;
 
 #[derive(Default, Serialize)]
 pub struct Stats {
@@ -55,10 +57,15 @@ fn history(name: &str) -> bool {
     )
 }
 
-// Measure and clean through the same filter. Delete only files we counted and
-// remove only directories which became empty. The chosen root always stays.
-fn visit(root: &Path, recursive: bool, filter: fn(&str) -> bool, remove: bool, stats: &mut Stats) {
-    if !root.exists() {
+// Never follow a reparse point. Only chat/privacy cleanup removes empty directories.
+fn walk(
+    root: &Path,
+    recursive: bool,
+    remove_empty_dirs: bool,
+    stats: &mut Stats,
+    mut file: impl FnMut(PathBuf, fs::Metadata, &mut Stats),
+) {
+    if matches!(root.try_exists(), Ok(false)) {
         return;
     }
     if !plain(root) {
@@ -75,7 +82,7 @@ fn visit(root: &Path, recursive: bool, filter: fn(&str) -> bool, remove: bool, s
             stats.failed += 1;
             continue;
         };
-        if remove && dir != root {
+        if remove_empty_dirs && dir != root {
             stack.push((dir, true));
         }
         for entry in entries {
@@ -92,94 +99,64 @@ fn visit(root: &Path, recursive: bool, filter: fn(&str) -> bool, remove: bool, s
             }
             if meta.is_dir() && recursive {
                 stack.push((entry.path(), false));
-            } else if meta.is_file()
-                && filter(&entry.file_name().to_string_lossy().to_ascii_lowercase())
-            {
-                if remove && fs::remove_file(entry.path()).is_err() {
-                    stats.failed += 1;
-                    continue;
-                }
-                stats.size += meta.len();
-                stats.count += 1;
+            } else if meta.is_file() {
+                file(entry.path(), meta, stats);
             }
         }
     }
 }
 
+fn visit(root: &Path, recursive: bool, filter: fn(&str) -> bool, remove: bool, stats: &mut Stats) {
+    walk(root, recursive, remove, stats, |path, meta, stats| {
+        if !filter(
+            &path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_ascii_lowercase(),
+        ) {
+            return;
+        }
+        if remove && fs::remove_file(path).is_err() {
+            stats.failed += 1;
+            return;
+        }
+        stats.size += meta.len();
+        stats.count += 1;
+    });
+}
+
+fn browser_profiles(local: &Path, key: &str) -> Vec<PathBuf> {
+    let mut profiles = Vec::new();
+    for (name, base) in [
+        ("chrome", r"Google\Chrome\User Data"),
+        ("edge", r"Microsoft\Edge\User Data"),
+    ] {
+        if key == "browser" || key == name {
+            profiles.extend(
+                directories(&local.join(base))
+                    .into_iter()
+                    .filter(|profile| {
+                        let name = profile.file_name().unwrap().to_string_lossy();
+                        name == "Default" || name.starts_with("Profile ")
+                    }),
+            );
+        }
+    }
+    profiles
+}
+
+// Privacy only. Junk cleanup requires a matching native scan snapshot.
 fn category(key: &str, remove: bool) -> Result<Stats, String> {
     let local = env_path("LOCALAPPDATA");
-    let windows = env_path("SystemRoot");
     let mut stats = Stats::default();
     let mut add = |root: PathBuf, recursive, filter: fn(&str) -> bool| {
         visit(&root, recursive, filter, remove, &mut stats)
     };
     match key {
-        "userTemp" => {
-            let tmp = env::temp_dir();
-            if tmp.components().count() < 3
-                || tmp == env_path("USERPROFILE")
-                || tmp == local
-                || tmp == windows
-            {
-                return Err("临时目录不安全".into());
-            }
-            add(tmp, true, all);
-        }
-        "systemTemp" => add(windows.join("Temp"), true, all),
-        "updates" => add(windows.join(r"SoftwareDistribution\Download"), true, all),
-        "icons" => add(local.join(r"Microsoft\Windows\Explorer"), false, icon),
-        "logs" => {
-            for name in ["Logs", "Panther"] {
-                add(windows.join(name), true, all)
-            }
-        }
-        "graphics" => {
-            for name in [
-                "D3DSCache",
-                r"NVIDIA\DXCache",
-                r"NVIDIA\GLCache",
-                r"AMD\DxCache",
-            ] {
-                add(local.join(name), true, all)
-            }
-        }
-        "package" => {
-            for name in ["npm-cache", r"pip\cache", r"Yarn\Cache"] {
-                add(local.join(name), true, all)
-            }
-        }
-        "crash" => {
-            for root in [
-                local.join("CrashDumps"),
-                windows.join("Minidump"),
-                local.join(r"Microsoft\Windows\WER"),
-                env_path("ProgramData").join(r"Microsoft\Windows\WER"),
-            ] {
-                add(root, true, all);
-            }
-            add(windows, false, |n| n == "memory.dmp");
-        }
-        "browser" | "chrome" | "edge" => {
-            for (name, base) in [
-                ("chrome", r"Google\Chrome\User Data"),
-                ("edge", r"Microsoft\Edge\User Data"),
-            ] {
-                if key != "browser" && key != name {
-                    continue;
-                }
-                for profile in directories(&local.join(base)) {
-                    let name = profile.file_name().unwrap().to_string_lossy();
-                    if name != "Default" && !name.starts_with("Profile ") {
-                        continue;
-                    }
-                    if key == "browser" {
-                        for sub in ["Cache", "Code Cache", "GPUCache"] {
-                            add(profile.join(sub), true, all);
-                        }
-                    } else {
-                        add(profile, false, history);
-                    }
-                }
+        "chrome" | "edge" => {
+            for profile in browser_profiles(&local, key) {
+                add(profile, false, history);
             }
         }
         "recent" => {
@@ -302,7 +279,7 @@ pub async fn recycle(paths: Vec<String>) -> Result<Vec<String>, String> {
             .into_iter()
             .filter(|p| {
                 let path = Path::new(p);
-                plain(path) && path.is_file()
+                plain(path) && path.is_file() && !junk::protected(path)
             })
             .collect();
         let mut removed = vec![];

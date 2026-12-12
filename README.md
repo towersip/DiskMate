@@ -26,6 +26,20 @@ DiskMate 面向 **Windows 10 / 11 x64**，用 Rust 和 Tauri v2 管理本机磁�
 
 配置和调优备份保存在 `%ProgramData%\DiskMate\config.json`，搬家记录保存在同目录的 `moves.json`。注册表备份位于 `reg-backup-*` 子目录。清空回收站、文件粉碎、清理聊天数据等操作可能无法恢复，请先备份重要文件。
 
+### 如何判断大文件能否清理
+
+打开「垃圾清理」并扫描，按占用大小查看分类。点「明细」或「逐个查看」核对文件名、目录和修改时间，点「位置」在资源管理器中定位。筛选只改变显示范围，已勾选项会保留。「只选推荐」会清除其他选择。
+
+| 类型 | 判断和处理 |
+| --- | --- |
+| 浏览器、图标、着色器缓存 | 默认勾选，可以重新生成。建议先退出相关软件，首次打开网页或游戏时可能稍慢。 |
+| 下载和桌面的安装包 | 只检查这两个系统文件夹的顶层。根据 MSI、MSIX、APPX、ISO 等扩展名及部分 EXE 文件名识别，无法判断是否已安装。确认不需要离线重装后再逐个勾选。 |
+| 软件更新缓存 | 检查常见 `*-updater`、SquirrelTemp、Google Update、EdgeUpdate 下载位置和临时目录中的疑似安装包。先确认更新结束、软件运行正常。最近 7 天修改的文件不可选。 |
+| 其他临时文件、诊断报告和开发缓存 | 默认不选。临时文件只允许选择至少 7 天未修改的项目。排查故障时保留日志和转储，依赖离线安装时保留开发缓存。 |
+| Windows 更新和安装维护文件 | 只读。Windows 更新缓存可从明细打开系统磁盘清理。请保留 [Windows Installer 缓存](https://learn.microsoft.com/en-us/troubleshoot/windows-client/application-management/missing-windows-installer-cache) 和 [Package Cache](https://learn.microsoft.com/en-us/visualstudio/install/disable-or-move-the-package-cache)，以免影响修复、更新或卸载。 |
+
+安装包和软件更新缓存请求移入回收站，**清空后才释放空间**。若 Windows 提示永久删除，请取消并先备份。若已开启每周自动清理，计划任务会清空回收站。其他可勾选的类别按确认框提示直接删除。占用按文件长度估算，实际可用空间可能受压缩、硬链接和占用状态影响。
+
 ## 本地开发
 
 准备 Node.js 22+、Rust stable（最低 1.89）、Visual Studio C++ 桌面开发工具、Windows SDK 和 WebView2。建议选择 Rust 的 `x86_64-pc-windows-msvc` 工具链。所有命令在仓库根目录执行。
@@ -47,7 +61,7 @@ npm run test:ui
 npm run app:win
 ```
 
-`test:ui` 使用临时 WebView2 配置和样本文件，检查 21 个页面、两种窗口尺寸、扫描和查重。它不会运行实际的清理、搬家或系统优化。双击 `build.bat` 可安装锁定依赖并打包，输出位于 `src-tauri/target/release/bundle/nsis/`。
+`test:ui` 使用临时 WebView2 配置和样本文件，检查 21 个页面、两种窗口尺寸、扫描、查重、垃圾分类、跨页选择和取消确认。它不会运行实际的清理、搬家或系统优化。双击 `build.bat` 可安装锁定依赖并打包，输出位于 `src-tauri/target/release/bundle/nsis/`。
 
 ## 发布与自动更新
 
@@ -97,6 +111,6 @@ git push origin v4.0.1
 
 - [前端](app/) 负责页面、主题、交互和更新提示。
 - [Rust 入口](src-tauri/src/main.rs) 注册原生窗口、单实例和系统命令。
-- [磁盘扫描](src-tauri/src/scan.rs)、[清理](src-tauri/src/cleanup.rs) 与 [应用搬家](src-tauri/src/moves.rs) 处理本地文件。
+- [磁盘扫描](src-tauri/src/scan.rs)、[垃圾分类与清理](src-tauri/src/cleanup/junk.rs)、[隐私和聊天清理](src-tauri/src/cleanup.rs) 与 [应用搬家](src-tauri/src/moves.rs) 处理本地文件。
 - [Windows 系统任务](src-tauri/src/system.rs) 只接受预定义操作，参数通过 JSON 传给随程序内置的 PowerShell 脚本。
 - [更新器](src-tauri/src/updater.rs) 与 [发布脚本](scripts/release-assets.mjs) 共同约束安装包版本、来源和签名。

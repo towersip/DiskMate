@@ -222,14 +222,18 @@
     <!-- 垃圾清理 -->
     <div class="page" id="page-junk">
       <h2>垃圾清理</h2>
-      <div class="sub">扫描常见垃圾文件位置，勾选后一键清理。默认勾选项均可安全删除；被占用的文件会自动跳过。</div>
+      <div class="sub">只预选可重建的缓存。展开明细查看文件来源和修改时间，安装包与软件更新缓存需逐个勾选。</div>
       <div class="toolbar">
-        <button id="jk-scan">🔍 开始扫描</button>
-        <button class="red" id="jk-clean" disabled>🧹 一键清理</button>
-        <span class="total" id="jk-total"></span>
+        <button id="jk-scan">开始扫描</button>
+        <button id="jk-recommend" class="gray" disabled>只选推荐</button>
+        <button id="jk-clear" class="gray" disabled>取消选择</button>
+        <div class="spacer"></div>
+        <span class="total" id="jk-total" aria-live="polite"></span>
+        <button class="red" id="jk-clean" disabled>清理所选</button>
       </div>
+      <div id="jk-filters" role="group" aria-label="按清理建议筛选"></div>
       <div class="panel" id="jk-list"></div>
-      <div class="status" id="jk-status"></div>
+      <div class="status" id="jk-status" role="status">扫描只读取文件信息，不会删除文件。</div>
     </div>
 
     <!-- 空间分析 -->
@@ -259,7 +263,7 @@
     <!-- 大文件 -->
     <div class="page" id="page-big">
       <h2>大文件查找</h2>
-      <div class="sub">找出磁盘上体积最大的文件。删除默认放入回收站，可反悔。系统关键文件（Windows 目录内）已自动排除。</div>
+      <div class="sub">已排除 Windows 目录。安装与修复缓存受保护，疑似安装包需逐个核对，不随全选勾选。</div>
       <div class="toolbar">
         <select id="bf-drive" style="width:80px"></select>
         <button class="gray" id="bf-browse">浏览…</button>

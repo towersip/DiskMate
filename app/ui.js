@@ -26,7 +26,9 @@ const ui = {
       $('#modal-mask').classList.add('show');
       $('#modal-mask').setAttribute('aria-hidden', 'false');
       ui._focusBeforeModal = document.activeElement;
-      requestAnimationFrame(() => ok.focus());
+      requestAnimationFrame(() => {
+        if (ui._modalResolve === resolve) (danger && showCancel ? $('#modal-cancel') : ok).focus();
+      });
     });
   },
   alert(title, bodyHtml) { return ui.confirm(title, bodyHtml, { showCancel: false }); },

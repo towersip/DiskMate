@@ -78,8 +78,8 @@ async function hmCheck() {
   let junk = 0;
   for (const d of [TEMP, path.join(WIN_DIR, 'Temp'), path.join(WIN_DIR, 'SoftwareDistribution', 'Download')])
     junk += await dirSize(d, { files: 0 }).catch(() => 0);
-  if (junk > 2 * 1073741824) { score -= 15; issues.push({ ico: '🟠', t: `临时文件与更新缓存约 ${fmt(junk)}`, s: '可安全清理', go: 'junk', btn: '去清理' }); }
-  else if (junk > 500 * 1048576) { score -= 8; issues.push({ ico: '🟡', t: `临时文件与更新缓存约 ${fmt(junk)}`, s: '可安全清理', go: 'junk', btn: '去清理' }); }
+  if (junk > 2 * 1073741824) { score -= 15; issues.push({ ico: '🟠', t: `临时文件与更新缓存约 ${fmt(junk)}`, s: '先查看明细，系统更新请交给 Windows 处理', go: 'junk', btn: '去清理' }); }
+  else if (junk > 500 * 1048576) { score -= 8; issues.push({ ico: '🟡', t: `临时文件与更新缓存约 ${fmt(junk)}`, s: '先查看明细，系统更新请交给 Windows 处理', go: 'junk', btn: '去清理' }); }
 
   // 3) 回收站
   $('#score-label').textContent = '正在检查回收站…';
@@ -122,99 +122,14 @@ $('#hm-check').addEventListener('click', hmCheck);
 hmLoadOverview();
 
 /* ============================================================
- * 垃圾清理
+ * 隐私清理接口
  * ============================================================ */
-const jk = { cats: [], busy: false };
-
-function jkBuildCats() {
-  jk.cats = [
-    ['userTemp', '用户临时文件', TEMP],
-    ['systemTemp', '系统临时文件', path.join(WIN_DIR, 'Temp')],
-    ['updates', 'Windows 更新缓存', '已下载的系统更新安装包'],
-    ['recycle', '回收站', '清空后不可恢复，请先确认无需还原', false],
-    ['icons', '缩略图 / 图标缓存', '由资源管理器自动重建'],
-    ['browser', '浏览器缓存（Chrome / Edge）', '建议先关闭浏览器'],
-    ['crash', '崩溃转储 / 错误报告', '程序崩溃时的调试文件'],
-    ['logs', 'Windows 诊断日志', '系统安装与升级日志，排查问题时可能有用', false],
-    ['graphics', 'DirectX / 显卡着色器缓存', '清理后首次启动游戏可能稍慢'],
-    ['package', '开发工具缓存（npm / pip / yarn）', '下次安装依赖需重新下载', false],
-  ].map(([key, name, desc, checked = true]) => ({ key, name, desc, checked, size: -1 }));
-}
-
 async function cleanCategory(key, remove) {
   return invoke('clean_category', { key, remove }).catch(error => {
     ui.toast(esc(error), 'error');
     return { size: 0, count: 0, failed: 1 };
   });
 }
-
-function jkRender() {
-  $('#jk-list').innerHTML = jk.cats.map((c, i) => `
-    <div class="jk-row">
-      <input type="checkbox" data-idx="${i}" ${c.checked ? 'checked' : ''}>
-      <div class="jk-info">
-        <div class="jk-name">${esc(c.name)}</div>
-        <div class="jk-desc">${esc(c.desc)}</div>
-      </div>
-      <div class="jk-size ${c.scanning ? 'scanning' : ''}">${c.scanning ? '<span class="spin"></span>' : (c.size < 0 ? '<span class="dim">未扫描</span>' : fmt(c.size))}</div>
-    </div>`).join('');
-  $('#jk-list').querySelectorAll('input').forEach(cb =>
-    cb.addEventListener('change', () => jk.cats[cb.dataset.idx].checked = cb.checked));
-}
-
-async function jkScan() {
-  if (jk.busy) return;
-  jk.busy = true; $('#jk-scan').disabled = true; $('#jk-clean').disabled = true;
-  $('#jk-status').textContent = '正在扫描…';
-  let total = 0;
-  for (const c of jk.cats) {
-    c.scanning = true; jkRender();
-    let size = 0;
-    if (c.key === 'recycle') {
-      const rr = await systemTask('binSize');
-      size = parseInt((rr.stdout || '').trim().split(/\s+/).pop()) || 0;
-    } else {
-      size = (await cleanCategory(c.key, false)).size;
-    }
-    c.size = size; c.scanning = false; total += size;
-    jkRender();
-  }
-  $('#jk-total').textContent = `共发现可清理垃圾 ${fmt(total)}`;
-  $('#jk-status').textContent = '扫描完成，勾选后点击「一键清理」。';
-  $('#jk-scan').disabled = false; $('#jk-clean').disabled = false; jk.busy = false;
-}
-
-async function jkClean() {
-  if (jk.busy) return;
-  const picked = jk.cats.filter(c => c.checked && c.size > 0);
-  if (!picked.length) return ui.toast('没有勾选任何有内容的项目', 'warn');
-  const expect = picked.reduce((s, c) => s + c.size, 0);
-  if (!await ui.confirm('确认清理', `将清理 <b>${picked.length}</b> 类垃圾，预计释放 <b>${fmt(expect)}</b>。`, { okText: '开始清理', danger: true })) return;
-
-  jk.busy = true; $('#jk-scan').disabled = true; $('#jk-clean').disabled = true;
-  $('#jk-status').textContent = '正在清理…';
-  const res = { freed: 0, failed: 0 };
-  for (const c of picked) {
-    c.scanning = true; jkRender();
-    if (c.key === 'recycle') {
-      const r = await systemTask('emptyBin');
-      if (!r.code) { res.freed += c.size; c.size = 0; } else res.failed++;
-    } else {
-      const r = await cleanCategory(c.key, true);
-      res.freed += r.size; res.failed += r.failed;
-      c.size = Math.max(0, c.size - r.size);
-    }
-    c.scanning = false; jkRender();
-  }
-  $('#jk-total').textContent = '';
-  $('#jk-status').textContent = `清理完成，共释放 ${fmt(res.freed)}` + (res.failed ? `（${res.failed} 个被占用文件已跳过）` : '');
-  ui.toast(`🎉 清理完成！释放空间 <b>${fmt(res.freed)}</b>` + (res.failed ? `<br><span class="dim">${res.failed} 个文件被占用已跳过</span>` : ''), 'success', 5000);
-  $('#jk-scan').disabled = false; $('#jk-clean').disabled = false; jk.busy = false;
-}
-
-jkBuildCats(); jkRender();
-$('#jk-scan').addEventListener('click', jkScan);
-$('#jk-clean').addEventListener('click', jkClean);
 
 /* ============================================================
  * 启动项管理（注册表 + 启动文件夹 + 计划任务）

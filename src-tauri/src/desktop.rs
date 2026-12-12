@@ -74,7 +74,7 @@ pub fn bootstrap() -> Value {
         "DM_DIR":data, "MOVES_FILE":data.join("moves.json"), "WIN_DIR":env_path("SystemRoot"),
         "SYS_DRIVE":format!("{}\\",env::var("SystemDrive").unwrap_or_else(|_| "C:".into())),
         "APPDATA":env_path("APPDATA"),
-        "TEMP":env::temp_dir()
+        "TEMP":env_path("LOCALAPPDATA").join("Temp")
     })
 }
 

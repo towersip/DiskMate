@@ -184,6 +184,82 @@ async function runAudit(cdp, dataDir, fixture) {
     failures.push(`Native scan failed: ${JSON.stringify(scanned)}`);
   }
 
+  const junk = await cdp.evaluate(`(async()=>{
+    ui.go('junk');
+    await jkScan();
+    const category = key => jk.cats.find(c => c.key === key);
+    const defaults = jk.cats.filter(c => c.selected).map(c => c.key);
+    const initial = $('#jk-total').textContent;
+    const sizes = [...$$('#jk-list [data-key]')].map(el => category(el.dataset.key).size);
+    const sorted = sizes.every((v,i)=>!i || v <= sizes[i-1]);
+    const partial = jk.cats.filter(c=>c.error && c.key!=='recycle').map(c=>[c.key,c.error]);
+    $('#jk-clear').click();
+    const cleared = $('#jk-clean').disabled;
+    await jkOpen(category('appUpdates'));
+    const recentLocked = $('#jk-list [data-file="0"] input').disabled;
+    const oldUpdate = $('#jk-list [data-file="1"] input');
+    oldUpdate.click();
+    const updateChecked = oldUpdate.checked && category('appUpdates').selected === 1;
+    jkBack();
+    $('#jk-filters [data-group="review"]').click();
+    const filtered = !$('#jk-list [data-key="browser"]') && !!$('#jk-list [data-key="installers"]');
+    await jkOpen(category('installers'));
+    const first = $('#jk-list [data-file="0"] input');
+    const optIn = !first.checked && !first.disabled;
+    first.click();
+    await jkOpen(category('installers'),30);
+    $('#jk-list [data-file="0"] input').click();
+    await jkOpen(category('installers'),0);
+    const paging = $('#jk-list [data-file="0"] input').checked && category('installers').selected === 2;
+    const pending = jkClean();
+    await new Promise(r=>requestAnimationFrame(r));
+    const safeFocus = document.activeElement.id === 'modal-cancel';
+    const preview = $('#modal-body').textContent;
+    ui._closeModal(false);
+    await pending;
+    const cancelled = category('installers').selected === 2;
+    $('#jk-recommend').click();
+    const reset = $('#jk-total').textContent === initial && !category('installers').selected;
+    const mixed = jkClean();
+    const permanent = $('#modal-body').textContent.includes('永久删除，无法') && !$('#modal-body').textContent.includes('移入回收站');
+    ui._closeModal(false);
+    await mixed;
+    await jkOpen(category('maintenance'));
+    const readonly = $('#jk-list [data-file="0"] input').disabled;
+    jkBack();
+    $('#jk-filters [data-group="all"]').click();
+    return {defaults, sorted, partial, cleared, recentLocked, updateChecked, filtered, optIn, paging,
+      review:preview.includes('移入回收站') && preview.includes('演示 & Setup') && !preview.includes('永久删除，无法'),
+      safeFocus, cancelled, reset, permanent, readonly};
+  })()`);
+  if (junk.defaults.join() !== 'graphics' || junk.partial.length ||
+      Object.entries(junk).some(([key,value]) => !['partial','defaults'].includes(key) && !value)) {
+    failures.push(`Junk review failed: ${JSON.stringify(junk)}`);
+  }
+  for (const [width, height] of [[1200,800],[980,640]]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    for (const view of ['categories','installers']) {
+      if (view === 'installers') await cdp.evaluate("jkOpen(jk.cats.find(c=>c.key==='installers'))");
+      const fits = await cdp.evaluate(`['#jk-list','#page-junk','#jk-filters'].every(s => $(s).scrollWidth <= $(s).clientWidth+1)
+        && $('#jk-list').clientHeight>140 && $('#page-junk').scrollHeight <= $('#page-junk').clientHeight+1`);
+      if (!fits) failures.push(`Junk ${view} overflow at ${width}x${height}`);
+      if (view === 'installers') await cdp.evaluate('jkBack()');
+    }
+  }
+  await cdp.send('Emulation.clearDeviceMetricsOverride');
+
+  const bulk = await cdp.evaluate(`(async()=>{
+    ui.go('big');
+    const report = await runScan('large', DM_DIR + '/junk-fixture', {}, 1);
+    bf.items = report.large;
+    bfRender();
+    bfSelection();
+    $('#bf-all').click();
+    return { installers: bf.items.filter(f=>f.installer).length,
+      skipped: bf.items.every(f=>f.installer ? !f.checked : f.checked) };
+  })()`);
+  if (bulk.installers !== 34 || !bulk.skipped) failures.push(`Large file selection failed: ${JSON.stringify(bulk)}`);
+
   const behavior = await cdp.evaluate(`(async()=>{
     ui.go('network');await new Promise(r=>setTimeout(r,30));const networkStarted=!!nw.timer;
     ui.go('home');const networkStopped=!nw.timer;
@@ -232,6 +308,19 @@ async function main() {
     for (const dir of [profile, dataDir, fixture]) fs.mkdirSync(dir);
     fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ autoUpdate: false }));
     for (const name of ['a.bin', 'b.bin']) fs.writeFileSync(path.join(fixture, name), Buffer.alloc(1024 * 1024, 42));
+    const writeJunk = (name, size, days = 0) => {
+      const file = path.join(dataDir, 'junk-fixture', name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, Buffer.alloc(size));
+      const date = new Date(Date.now() - days * 86400000);
+      fs.utimesSync(file, date, date);
+    };
+    for (let i = 1; i <= 31; i++) writeJunk(`Downloads/演示 & Setup-${i}.exe`, i);
+    writeJunk('Downloads/portable.exe', 100);
+    writeJunk('Local/Test-updater/pending/old.exe', 1024, 10);
+    writeJunk('Local/Test-updater/pending/new.exe', 4096);
+    writeJunk('Local/D3DSCache/cache.bin', 500);
+    writeJunk('Windows/Installer/protected.msi', 1024);
     child = spawn(exe, [], {
       cwd: projectRoot,
       env: {

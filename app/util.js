@@ -62,7 +62,7 @@ function parseJsonArray(text) {
 async function start() {
   const init = await invoke('bootstrap');
   ({ PROGRAM_DATA, DM_DIR, MOVES_FILE, WIN_DIR, SYS_DRIVE, APPDATA, TEMP, config, system } = init);
-  for (const src of ['ui.js', 'renderer.js', 'scan.js', 'moves.js', 'updater.js']) {
+  for (const src of ['ui.js', 'junk.js', 'renderer.js', 'scan.js', 'moves.js', 'updater.js']) {
     await new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = src;
