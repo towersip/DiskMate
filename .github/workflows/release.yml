@@ -42,7 +42,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: node --test scripts/release.test.mjs
+      # The default Windows TEMP can contain a short username (RUNNER~1).
+      # The move engine deliberately refuses aliases, so use the job's full path.
       - run: npm run rust:test
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
       - name: Build Windows x64 NSIS installer
         run: node scripts/release-assets.mjs build
       - name: Prepare checksums and sign updates when configured
