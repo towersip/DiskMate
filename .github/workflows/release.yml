@@ -3,31 +3,42 @@ name: DiskMate Windows release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已推送且尚未发布的版本标签，例如 v4.0.0'
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-refs/tags/${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   release:
-    if: github.event.deleted == false
+    if: ${{ !github.event.deleted && (github.event_name == 'push' || github.ref == 'refs/heads/main') }}
     runs-on: windows-2025
     timeout-minutes: 60
     env:
       TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
+      - name: Require a stable release tag
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Expected vX.Y.Z' }
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', inputs.tag) }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 22
           package-manager-cache: false
       - name: Check tag, manifests and lockfiles
-        run: node scripts/release-bump.mjs --check "$env:GITHUB_REF_NAME"
+        run: node scripts/release-bump.mjs --check "$env:RELEASE_TAG"
       - run: npm ci
       - run: npm run build
       - run: node --test scripts/release.test.mjs
@@ -45,7 +56,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $assets = (Get-ChildItem -File -LiteralPath "$env:RUNNER_TEMP/diskmate-release").FullName
-          $tag = [regex]::Escape($env:GITHUB_REF_NAME)
+          $tag = [regex]::Escape($env:RELEASE_TAG)
           $changelog = Get-Content -Raw -Encoding utf8 CHANGELOG.md
           $section = [regex]::Match($changelog, "(?ms)^## $tag\r?\n(.*?)(?=^## |\z)")
           $notes = @('--generate-notes')
@@ -60,4 +71,4 @@ jobs:
             ) | Set-Content -Encoding utf8 -LiteralPath $file
             $notes = @('--notes-file', $file)
           }
-          gh release create "$env:GITHUB_REF_NAME" @assets --verify-tag --title "DiskMate $env:GITHUB_REF_NAME" @notes
+          gh release create "$env:RELEASE_TAG" @assets --verify-tag --title "DiskMate $env:RELEASE_TAG" @notes

@@ -91,6 +91,8 @@ git push origin main
 git push origin v4.0.1
 ```
 
+若标签已推送但未触发构建，可在 GitHub 的 **Actions → DiskMate Windows release → Run workflow** 选择 `main` 并填写原标签。补发流程检出该标签对应的源码，保留原有标签和已发布的版本。
+
 ## 源码入口
 
 - [前端](app/) 负责页面、主题、交互和更新提示。
