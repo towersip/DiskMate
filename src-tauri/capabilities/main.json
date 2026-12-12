@@ -1,0 +1,12 @@
+{
+  "identifier": "main",
+  "description": "仅主窗口可监听扫描及更新进度，控制自身窗口",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close"
+  ]
+}

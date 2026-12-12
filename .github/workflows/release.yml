@@ -1,0 +1,63 @@
+name: DiskMate Windows release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.deleted == false
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Check tag, manifests and lockfiles
+        run: node scripts/release-bump.mjs --check "$env:GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm run build
+      - run: node --test scripts/release.test.mjs
+      - run: npm run rust:test
+      - name: Build Windows x64 NSIS installer
+        run: node scripts/release-assets.mjs build
+      - name: Prepare checksums and sign updates when configured
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/release-assets.mjs stage "$env:RUNNER_TEMP/diskmate-release"
+      # gh creates a draft first and publishes it only after all assets are uploaded.
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = (Get-ChildItem -File -LiteralPath "$env:RUNNER_TEMP/diskmate-release").FullName
+          $tag = [regex]::Escape($env:GITHUB_REF_NAME)
+          $changelog = Get-Content -Raw -Encoding utf8 CHANGELOG.md
+          $section = [regex]::Match($changelog, "(?ms)^## $tag\r?\n(.*?)(?=^## |\z)")
+          $notes = @('--generate-notes')
+          if ($section.Success) {
+            $file = Join-Path $env:RUNNER_TEMP 'diskmate-notes.md'
+            @(
+              '适用于 Windows 10 / 11 x64。请下载下方的 `-setup.exe` 安装包。'
+              ''
+              $section.Groups[1].Value.Trim()
+              ''
+              '[安装、迁移和更新说明](https://github.com/towersip/DiskMate#安装与迁移)'
+            ) | Set-Content -Encoding utf8 -LiteralPath $file
+            $notes = @('--notes-file', $file)
+          }
+          gh release create "$env:GITHUB_REF_NAME" @assets --verify-tag --title "DiskMate $env:GITHUB_REF_NAME" @notes

@@ -1,4 +1,4 @@
-/* DiskMate v2 — UI 组件（toast / modal / busy / 主题 / 导航 / 窗口控制） */
+/* DiskMate — UI 组件（toast / modal / busy / 主题 / 导航 / 窗口控制） */
 
 const ui = {
   toast(msg, type = 'info', ms = 3200) {
@@ -125,12 +125,28 @@ $$('.nav-item').forEach(item =>
   bindActivation(item, () => ui.go(item.dataset.page)));
 $('.nav-item.active')?.setAttribute('aria-current', 'true');
 
+bindActivation($('#ver-tag'), () => {
+  ui.go('settings');
+  $('#upd-check').scrollIntoView({ block: 'center' });
+  $('#upd-check').click();
+});
+
 /* 窗口控制 */
-bindActivation($('#tb-min'), () => ipcRenderer.send('win-min'));
-bindActivation($('#tb-max'), () => ipcRenderer.send('win-max'));
-bindActivation($('#tb-close'), () => ipcRenderer.send('win-close'));
-ipcRenderer.on('win-state', (e, maximized) => {
-  $('#tb-max').innerHTML = maximized ? '&#xE923;' : '&#xE922;';
+const appWindow = window.__TAURI__.window.getCurrentWindow();
+bindActivation($('#tb-min'), () => appWindow.minimize());
+bindActivation($('#tb-max'), () => appWindow.toggleMaximize());
+bindActivation($('#tb-close'), async () => { await writing; await appWindow.close(); });
+appWindow.onResized(async () => {
+  $('#tb-max').innerHTML = await appWindow.isMaximized() ? '&#xE923;' : '&#xE922;';
+});
+if (system.debug) {
+  $('#open-devtools').addEventListener('click', () => invoke('toggle_devtools'));
+} else {
+  $('#open-devtools').closest('.set-row').style.display = 'none';
+}
+window.addEventListener('unhandledrejection', event => {
+  ui.busy(false);
+  ui.toast('操作失败：' + esc(event.reason?.message || event.reason), 'error', 5000);
 });
 
 /* 主题初始化 */
@@ -146,7 +162,7 @@ ipcRenderer.on('win-state', (e, maximized) => {
 
 /* 管理员标识 */
 (async () => {
-  const admin = await ipcRenderer.invoke('is-admin');
+  const admin = system.admin;
   const badge = $('#admin-badge');
   if (!admin) { badge.textContent = '普通权限'; badge.classList.add('noadmin'); }
 })();

@@ -40,7 +40,7 @@ body {
 /* ================= 标题栏 ================= */
 #titlebar {
   height: 40px; display: flex; align-items: center; flex-shrink: 0;
-  background: #0B1220; color: #CBD5E1; -webkit-app-region: drag;
+  background: #0B1220; color: #CBD5E1;
 }
 #titlebar img { width: 20px; height: 20px; margin: 0 8px 0 12px; }
 #titlebar .t-title { font-size: 12.5px; font-weight: 600; letter-spacing: .3px; }
@@ -49,7 +49,7 @@ body {
   background: rgba(99,102,241,.25); color: #A5B4FC;
 }
 #titlebar .t-badge.noadmin { background: rgba(245,158,11,.2); color: #FCD34D; }
-#titlebar .t-btns { margin-left: auto; display: flex; -webkit-app-region: no-drag; }
+#titlebar .t-btns { margin-left: auto; display: flex; }
 #titlebar .t-btn {
   width: 44px; height: 40px; display: flex; align-items: center; justify-content: center;
   cursor: pointer; color: #94A3B8; font-size: 10px;
@@ -79,7 +79,7 @@ body {
 #sidebar::-webkit-scrollbar { width: 0; }
 .nav-sep { height: 1px; background: #1F2937; margin: 8px 6px; }
 #nav-bottom { margin-top: auto; }
-#ver-tag { text-align: center; color: #475569; font-size: 11px; padding: 8px 0 2px; }
+#ver-tag { cursor: pointer; text-align: center; color: #475569; font-size: 11px; padding: 8px 0 2px; }
 
 /* ================= 页面 ================= */
 #content { flex: 1; min-width: 0; position: relative; overflow: hidden; }

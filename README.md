@@ -1,133 +1,100 @@
 <div align="center">
-
-<img src="app/logo.png" width="88" alt="DiskMate">
+  <img src="app/logo.png" width="88" alt="DiskMate">
+</div>
 
 # DiskMate 磁盘管家
 
-**开源的 Windows 电脑管家 · 驾驶舱玻璃拟态界面**
+DiskMate 面向 **Windows 10 / 11 x64**，用 Rust 和 Tauri v2 管理本机磁盘、应用与启动项。界面沿用原生 HTML、CSS 和 JavaScript，通过 WebView2 运行。Node.js 只用于开发、测试和发布。
 
-应用搬家 · 垃圾清理 · 空间分析 · 系统优化 · 硬件监测 —— 21 大功能模块
+[下载正式版](https://github.com/towersip/DiskMate/releases/latest) · [更新日志](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0ea5e9)
-![electron](https://img.shields.io/badge/Electron-44-47848F)
-![license](https://img.shields.io/badge/license-MIT-10b981)
+## 安装与迁移
 
-</div>
+下载对应版本的 `DiskMate_*_x64-setup.exe` 并运行。安装包面向所有用户，正式版启动时会请求管理员权限。开发版按当前用户权限运行。
 
----
+从 Electron 3.x 迁移时，请先退出旧版，备份 `%ProgramData%\DiskMate`，再安装 Tauri 版。两个版本的安装器不同，旧版可能仍在「已安装的应用」中。确认新版的设置和搬家记录无误后，可卸载旧程序。请勿手动删除已搬应用的目录联接或目标文件夹。
 
-## ✨ 功能总览
+## 功能与数据
 
-<table>
-<tr><td width="33%">
+| 功能 | 实现与注意事项 |
+| --- | --- |
+| 首页、空间分析、大文件、重复文件 | Rust 在后台遍历，跳过重解析点。空间分析提供矩形树图和目录树。大文件按大小取前 500 项，查重展示最多 200 组候选，回收前逐字节复核。 |
+| 应用搬家与还原 | 复制到其他本地磁盘，校验后切换目录联接。记录写入失败时尝试回滚。搬家前退出目标软件，确认有足够空间。卸载入口打开 Windows 设置。 |
+| 垃圾、隐私、深度、注册表、微信和 QQ 清理 | 先扫描再确认。失效注册表项先导出 .reg 备份。定时清理默认不启用，启用后每周日凌晨 3 点清理临时目录顶层文件并清空回收站。 |
+| 系统管理 | 支持进程、启动项、右键菜单、系统调优、驱动备份、硬件信息、磁盘健康、网络工具、winget 软件升级和系统工具箱。 |
+| 设置 | 浅色与深色主题、图片或视频背景、自动检查更新。点击侧栏底部版本号也可检查更新。 |
 
-**🧹 清理**
-- 垃圾清理（10 类）
-- 深度清理（空文件夹 / 失效快捷方式）
-- 隐私清理（痕迹 / 浏览记录）
-- 注册表清理（失效项，带备份）
-- 微信 / QQ 专项清理
+配置和调优备份保存在 `%ProgramData%\DiskMate\config.json`，搬家记录保存在同目录的 `moves.json`。注册表备份位于 `reg-backup-*` 子目录。清空回收站、文件粉碎、清理聊天数据等操作可能无法恢复，请先备份重要文件。
 
-</td><td width="33%">
+## 本地开发
 
-**📊 空间**
-- 空间分析（矩形树图 + 目录树）
-- 大文件查找
-- 重复文件（哈希 + 逐字节校验）
-- 应用搬家（目录联接，可还原）
+准备 Node.js 22+、Rust stable（最低 1.89）、Visual Studio C++ 桌面开发工具、Windows SDK 和 WebView2。建议选择 Rust 的 `x86_64-pc-windows-msvc` 工具链。所有命令在仓库根目录执行。
 
-</td><td width="33%">
-
-**⚡ 优化 / 系统**
-- 系统加速（内存释放 / 进程）
-- 一键优化（可逆调优）
-- 启动项管理（含计划任务）
-- 右键菜单管理
-- 驱动管理 / 硬件信息
-- 磁盘健康（SMART）/ 网络工具
-- 软件更新（winget）/ 工具箱
-
-</td></tr>
-</table>
-
-## 🎨 界面特性
-
-- **驾驶舱玻璃拟态**：浅色渐变 / 深色双主题，悬浮胶囊侧边栏，磨砂玻璃卡片
-- **自定义背景**：图片 / 视频背景，亮暗分设，模糊 + 遮罩，每 30 秒可自动切换壁纸
-- **丰富动效**：极光背景、评分环炫光、卡片入场、按钮涟漪、数字滚动等
-- **应用内自动更新**：检测新版 → 下载安装包 → 一键安装
-
-## 🚀 快速开始
-
-### 方式一：直接安装（推荐）
-
-前往 [Releases](https://github.com/945967063/DiskMate/releases) 下载 `DiskMate-Setup-vX.X.exe`，双击安装（简体中文向导，装完自动运行）。
-
-> 程序需要管理员权限，启动时自动请求 UAC。首次运行如遇 SmartScreen 提示，点「更多信息 → 仍要运行」。
-
-### 方式二：从源码构建
-
-```bat
-git clone https://github.com/945967063/DiskMate.git
-cd DiskMate
-build.bat
+```powershell
+npm ci
+npm run build
+npm run app:dev
 ```
 
-`build.bat` 会安装锁定的构建依赖，并在 `releases\` 生成带应用图标、桌面快捷方式和 UAC 清单的 NSIS 安装包。
+`npm run build` 检查脚本语法和静态资源清单。Tauri 直接打包 `app/`，该目录下不要安装 npm 依赖。开发调试可用 F12，调试时可通过 `DISKMATE_DATA_DIR` 指定单独的数据目录。
 
-### 方式三：开发调试
-
-```bat
-cd app
-npm install
-npm start
-```
-
-开发模式直接加载 `app\` 源码；修改文件后重启程序（或按 **Ctrl+R** 刷新）即可生效。按 **F12** 打开开发者工具实时调试界面。
-
-界面回归测试需要 Node.js 22 及以上版本，会在隔离的临时配置目录中启动应用并检查全部 21 个页面：
-
-```bat
-cd app
+```powershell
+npm run rust:check
+npm run rust:test
+npm run test:release
+cargo build --locked --manifest-path src-tauri/Cargo.toml
 npm run test:ui
+npm run app:win
 ```
 
-## 🏗️ 项目结构
+`test:ui` 使用临时 WebView2 配置和样本文件，检查 21 个页面、两种窗口尺寸、扫描和查重。它不会运行实际的清理、搬家或系统优化。双击 `build.bat` 可安装锁定依赖并打包，输出位于 `src-tauri/target/release/bundle/nsis/`。
 
-```
-DiskMate/
-├── app/                 # 应用源码（= Electron resources/app）
-│   ├── main.js          # 主进程：窗口 / 单实例 / IPC / 自动更新
-│   ├── renderer.js      # 全部 21 个功能模块逻辑
-│   ├── index.html       # 界面结构
-│   ├── style.css        # 设计系统（CSS 变量双主题）
-│   ├── effects.css      # 视觉特效层（玻璃 / 动效 / 背景）
-│   ├── util.js          # PowerShell 调用 / 文件遍历 / 回收站
-│   ├── ui.js            # Toast / Modal / 主题 / 导航
-│   └── package.json
-├── scripts/
-│   └── ui-smoke.js      # 21 页面双尺寸界面回归测试
-├── build.bat / build.ps1  # 一键构建脚本
-├── 一键推送.bat            # 本地 git push helper
-├── CHANGELOG.md
-└── README.md
+## 发布与自动更新
+
+[发布工作流](.github/workflows/release.yml) 监听 `vX.Y.Z` 标签。它先核对版本与锁文件，运行前端检查、发布测试和 Rust 测试，再构建 Windows x64 NSIS 安装包。安装包和 SHA-256 校验文件准备完成后，工作流创建 GitHub Release。推送普通分支不会发布。
+
+### 签名更新与密钥管理
+
+官方仓库已在 Tauri 配置中内置更新公钥。维护者发布新版本时请沿用同一密钥，重新生成密钥会使旧客户端无法验证更新。下方生成步骤仅供独立发行版首次配置使用。
+
+在可信设备上生成一对长期使用的密钥。命令中的文件名应指向新文件。妥善备份私钥和密码，禁止提交到仓库。
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.tauri" | Out-Null
+npx tauri signer generate -w "$HOME\.tauri\diskmate.key"
 ```
 
-> 安装包通过 GitHub Releases 分发，不纳入 git 仓库（避免历史膨胀）。
+在仓库的 **Settings → Secrets and variables → Actions** 配置以下内容。
 
-## 🔧 技术要点
+| 类型 | 名称 | 内容 |
+| --- | --- | --- |
+| Variable | `TAURI_UPDATER_PUBKEY` | `diskmate.key.pub` 的完整内容，也可直接填入 [Tauri 配置](src-tauri/tauri.conf.json) 的 `plugins.updater.pubkey` |
+| Secret | `TAURI_SIGNING_PRIVATE_KEY` | `diskmate.key` 的完整内容 |
+| Secret | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | 创建私钥时的密码，无密码可留空 |
 
-- **应用搬家**：`robocopy` 复制 → `mklink /J` 目录联接 → 失败自动回滚；记录存于 `%ProgramData%\DiskMate`
-- **系统交互**：注册表 / 计划任务 / 回收站 / SMART 等经 PowerShell `-EncodedCommand`（UTF-8 安全）调用
-- **矩形树图**：Canvas 实现 squarified treemap
-- **玻璃拟态**：`backdrop-filter` 磨砂 + 自定义背景层
-- **自动更新**：读取 GitHub Releases API，应用内 `fetch` 下载安装包并运行
-- **启动与权限**：安装包把 `requireAdministrator` 写入应用 EXE 清单，双击快捷方式由 Windows 正常显示 UAC，不再依赖易失败的 PowerShell 自启动
+工作流把公钥编入应用，在独立步骤给安装包签名并验证签名和版本，额外上传 `.sig` 和 [latest.json](https://github.com/towersip/DiskMate/releases/latest/download/latest.json)。只配置一把密钥或密钥不匹配会中止发布。更新签名与 Windows Authenticode 代码签名相互独立。
 
-## ⚠️ 免责声明
+- **已内置公钥的版本**在启动约 3 秒后检查更新。用户确认后下载，校验安装包来源、版本和签名，验证通过后安装并重新启动。可在设置中关闭自动检查、跳过本版或手动检查。
+- **未配置密钥**时仍可发布普通安装包与 SHA-256 文件。没有公钥或无法取得有效签名清单时，应用仅通过 GitHub Releases API 检查版本并提供官方发布页入口。首次启用签名更新，需要手动安装一次含对应公钥的版本。
 
-本工具会修改系统文件与注册表（均有确认提示与备份 / 回滚），清理删除操作有不可逆风险，请在了解功能作用的前提下使用，作者不对数据损失负责。
+### 发布版本
 
-## 📄 License
+先更新代码和更新日志，再同步版本并推送对应标签。以下命令以 4.0.1 为例。
 
-[MIT](LICENSE) © lihaha
+```powershell
+npm run release:bump -- 4.0.1
+node scripts/release-bump.mjs --check v4.0.1
+git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock src-tauri/tauri.conf.json
+git commit -m "chore(release): v4.0.1"
+git tag v4.0.1
+git push origin main
+git push origin v4.0.1
+```
+
+## 源码入口
+
+- [前端](app/) 负责页面、主题、交互和更新提示。
+- [Rust 入口](src-tauri/src/main.rs) 注册原生窗口、单实例和系统命令。
+- [磁盘扫描](src-tauri/src/scan.rs)、[清理](src-tauri/src/cleanup.rs) 与 [应用搬家](src-tauri/src/moves.rs) 处理本地文件。
+- [Windows 系统任务](src-tauri/src/system.rs) 只接受预定义操作，参数通过 JSON 传给随程序内置的 PowerShell 脚本。
+- [更新器](src-tauri/src/updater.rs) 与 [发布脚本](scripts/release-assets.mjs) 共同约束安装包版本、来源和签名。

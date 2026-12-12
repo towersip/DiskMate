@@ -2,12 +2,11 @@
 <html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: blob: https:; media-src 'self' file: data: blob: https:; connect-src https:; object-src 'none'; frame-src 'none'; base-uri 'none'">
 <title>DiskMate 磁盘管家</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="effects.css">
 </head>
-<body>
+<body inert>
 
 <!-- ========== 自定义背景层 ========== -->
 <div id="app-bg"></div>
@@ -15,10 +14,10 @@
 <div id="app-bg-mask"></div>
 
 <!-- ========== 标题栏 ========== -->
-<div id="titlebar">
-  <img src="logo.png" alt="">
-  <span class="t-title">DiskMate 磁盘管家</span>
-  <span class="t-badge" id="admin-badge">管理员</span>
+<div id="titlebar" data-tauri-drag-region>
+  <img src="logo.png" alt="" draggable="false" data-tauri-drag-region>
+  <span class="t-title" data-tauri-drag-region>DiskMate 磁盘管家</span>
+  <span class="t-badge" data-tauri-drag-region id="admin-badge">管理员</span>
   <div class="t-btns">
     <div class="t-btn" id="tb-min" role="button" tabindex="0" aria-label="最小化">&#xE921;</div>
     <div class="t-btn" id="tb-max" role="button" tabindex="0" aria-label="最大化">&#xE922;</div>
@@ -119,7 +118,7 @@
       <div class="nav-item" data-page="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 00.3 1.7l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.7-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 11-4 0v-.2a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.7.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.7 1.6 1.6 0 00-1.5-1H3a2 2 0 110-4h.2a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.7l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.7.3 1.6 1.6 0 001-1.5V3a2 2 0 114 0v.2a1.6 1.6 0 001 1.5 1.6 1.6 0 001.7-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.7 1.6 1.6 0 001.5 1h.2a2 2 0 110 4h-.2a1.6 1.6 0 00-1.5 1z"/></svg>
         <span>设置</span></div>
-      <div id="ver-tag">v3.7.0</div>
+      <div id="ver-tag" title="检查 DiskMate 更新" aria-label="检查 DiskMate 更新">…</div>
     </div>
   </div>
 
@@ -182,7 +181,7 @@
     <!-- 应用搬家 -->
     <div class="page" id="page-mover">
       <h2>应用搬家 / 卸载</h2>
-      <div class="sub">把 C 盘软件整体搬到其他磁盘（原位置创建目录联接，软件无感知、可还原），或直接卸载不需要的软件。搬家前请完全退出目标软件（含托盘图标）。</div>
+      <div class="sub">把 C 盘软件整体搬到其他磁盘（原位置创建目录联接，软件无感知、可还原），或前往系统设置卸载软件。搬家前请完全退出目标软件（含托盘图标）。</div>
       <div class="toolbar">
         <span class="dim">搬到：</span>
         <input type="text" id="mv-target" style="width:210px">
@@ -190,7 +189,7 @@
         <label><input type="checkbox" id="mv-onlysys" checked> 仅系统盘</label>
         <div class="spacer"></div>
         <button class="gray" id="mv-open">打开目录</button>
-        <button class="gray" id="mv-uninstall">卸载选中</button>
+        <button class="gray" id="mv-uninstall">前往卸载</button>
         <button class="gray" id="mv-refresh">刷新</button>
         <button id="mv-move">🚚 搬走选中</button>
       </div>
@@ -591,7 +590,7 @@
           <label class="switch"><input type="checkbox" id="set-dark" checked><i></i></label>
         </div>
         <div class="set-row">
-          <div><div class="s-name">每周自动清理垃圾</div><div class="s-desc">注册一个计划任务，每周日凌晨自动清理临时文件与回收站</div></div>
+          <div><div class="s-name">每周自动清理垃圾</div><div class="s-desc">注册一个计划任务，每周日凌晨 3 点清理临时目录顶层文件，并清空回收站</div></div>
           <label class="switch"><input type="checkbox" id="set-autoclean"><i></i></label>
         </div>
         <div class="set-row">
@@ -638,8 +637,13 @@
       <div class="s-section">关于与更新</div>
       <div class="panel" style="flex:none">
         <div class="set-row">
-          <div><div class="s-name">版本更新<span class="upd-badge" id="upd-badge" style="display:none">有新版本</span></div><div class="s-desc" id="upd-status">当前版本 v3.7.0</div></div>
+          <div><div class="s-name">启动时自动检查更新</div><div class="s-desc">发现新版本时提醒，安装前需确认并校验签名。</div></div>
+          <label class="switch"><input type="checkbox" id="upd-auto"><i></i></label>
+        </div>
+        <div class="set-row">
+          <div><div class="s-name">版本更新<span class="upd-badge" id="upd-badge" style="display:none">有新版本</span></div><div class="s-desc" id="upd-status">当前版本 …</div></div>
           <div style="display:flex;gap:8px">
+            <button class="gray" id="upd-skip" style="display:none">跳过此版本</button>
             <button id="upd-check">检查更新</button>
             <button class="gray" id="upd-open" style="display:none">前往下载</button>
           </div>
@@ -670,7 +674,5 @@
 </div></div>
 
 <script src="util.js"></script>
-<script src="ui.js"></script>
-<script src="renderer.js"></script>
 </body>
 </html>

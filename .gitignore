@@ -1,23 +1,19 @@
-# 构建产物
-DiskMate/
-electron-*.zip
-*.zip
-stage/
-.electron-builder-cache/
+# 本地依赖、构建目录与发行包
+/node_modules/
+/src-tauri/target/
+/src-tauri/gen/
+/releases/
+/.tools/
 
-# 安装包（通过 GitHub Releases 分发，不纳入 git 历史）
-releases/
-*.exe
+# 更新签名与本地环境
+*.key
+*.key.pub
+*.sig
+.env
+.env.*
 
-# 临时 / 分卷 / 待删
-_parts/
-_to_delete/
-
-# 系统与编辑器
+# Windows 和编辑器
 Thumbs.db
 Desktop.ini
 .vscode/
 .idea/
-
-# Node
-node_modules/
